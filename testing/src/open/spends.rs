@@ -5,7 +5,7 @@ use kaa_core_account::{
     Account,
     AccountOperation::{self, Keep},
 };
-use kaa_devkit_argent::{Kit, TxContextExt};
+use kaa_devkit_argent::{Controller, Kit, LiveExt, TxContextExt};
 use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 use kaspa_txscript_errors::TxScriptError;
@@ -19,7 +19,7 @@ pub fn kit() -> Kit<'static> {
 }
 
 /// Fund an open controller and the account that names it.
-pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Live<Account>, OpenController) {
+pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Live<Account>, Live<OpenController>) {
     let controller = OpenController::open(kit, tag);
     (kit.open_account(tag, controller.id), controller)
 }
@@ -30,7 +30,7 @@ pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Live<Account>, OpenController) {
 pub fn spend(
     kit: &Kit<'_>,
     account: &Live<Account>,
-    controller: &OpenController,
+    controller: &Live<OpenController>,
     operation: AccountOperation,
     coins: &[Coin],
     outputs: &[TransactionOutput],
@@ -40,7 +40,7 @@ pub fn spend(
         .unwrap()
         .actor_input(
             OpenController::ACTOR,
-            controller.state(),
+            controller.state.values(),
             OpenController::call(caller_at(0, account.state.is_changed_by(operation))),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
@@ -48,7 +48,7 @@ pub fn spend(
         )
         .actor_output(
             OpenController::ACTOR,
-            controller.state(),
+            controller.state.values(),
             CovenantBinding::new(1, controller.id),
             controller.coin.utxo.amount,
         );
@@ -73,7 +73,7 @@ pub fn spend(
 pub fn honest(
     kit: &Kit<'_>,
     account: &Live<Account>,
-    controller: &OpenController,
+    controller: &Live<OpenController>,
     coins: &[Coin],
     outputs: &[TransactionOutput],
 ) -> (Vec<Input>, Vec<TransactionOutput>) {
@@ -105,14 +105,23 @@ pub fn account_output(
 /// The controller's successor as an output, bound to input `input`.
 pub fn controller_output(
     kit: &Kit<'_>,
-    controller: &OpenController,
+    controller: &Live<OpenController>,
     input: usize,
 ) -> TransactionOutput {
     TransactionOutput::with_covenant(
         controller.coin.utxo.amount,
-        controller.script_public_key(kit),
+        controller.state.script_public_key(kit).unwrap(),
         Some(CovenantBinding::new(input as u16, controller.id)),
     )
+}
+
+/// `controller` after the transaction `tx` that spent it: an open controller comes back as it was,
+/// as the one output bound to its input.
+pub fn controller_after(
+    controller: &Live<OpenController>,
+    tx: &Transaction,
+) -> Live<OpenController> {
+    controller.successor(&controller.state, tx).unwrap()
 }
 
 /// Assert that input `index` is rejected by its own script: a failed `require`, a broken covenant

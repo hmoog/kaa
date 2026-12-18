@@ -29,7 +29,7 @@
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep, Address, RedeemScript};
 use kaa_devkit_argent::{
-    Kit, TxContextExt,
+    Controller, Kit, TxContextExt,
     kcc20::{Error, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
@@ -43,7 +43,7 @@ use kaspa_consensus_core::{
 /// An account behind an open controller, one 10 KAS coin, and a token it can be given.
 struct Scene {
     account: Live<Account>,
-    controller: OpenController,
+    controller: Live<OpenController>,
     coin: Coin,
     minter: Minter,
 }
@@ -419,7 +419,7 @@ fn tokens_at_the_address_move_beside_a_coin_there() {
     sent.assert_accepted(&entries);
     // What the account kept moves again, beside the coin's change.
     let account = scene.account.successor(&scene.account.state, &tx).unwrap();
-    let controller = scene.controller.successor(&tx);
+    let controller = controller_after(&scene.controller, &tx);
     assert_eq!(account.id, id);
     let coin = Coin::from_output(&tx, 2).unwrap();
     let back = kit.change(id, coin.utxo.amount - TOKEN_FEE);
@@ -526,7 +526,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
         .unwrap()
         .actor_input(
             OpenController::ACTOR,
-            controller.state(),
+            controller.state.values(),
             OpenController::call(caller_at(1, false)),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
@@ -534,7 +534,7 @@ fn tokens_move_with_the_account_away_from_input_0() {
         )
         .actor_output(
             OpenController::ACTOR,
-            controller.state(),
+            controller.state.values(),
             CovenantBinding::new(2, controller.id),
             controller.coin.utxo.amount,
         );

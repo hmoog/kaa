@@ -28,7 +28,7 @@ use kaa_devkit_argent::{Controller, LiveExt};
 use kaa_devkit_wallet::{AccountExt, Coin, Live};
 use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_policy_recovery_testing::*;
-use kaa_testing::open::{OpenController, controller_output};
+use kaa_testing::open::{OpenController, controller_after, controller_output};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
 use kaspa_txscript_errors::TxScriptError;
 
@@ -100,7 +100,7 @@ fn beside_its_spend_controller_the_controller_passes_and_both_come_back_as_they_
     let account = scene.account.successor(&scene.account.state, &tx).unwrap();
     let controller = scene.controller.successor(&scene.controller.state, &tx).unwrap();
     controller.check_named_by(&scene.kit, &account).unwrap();
-    let spender = scene.spender.successor_at(&tx, AT_NAMED);
+    let spender = controller_after(&scene.spender, &tx);
     let coin = scene.kit.deposit(account.id, 0x52, 10 * KAS);
     let again = Scene { account, controller, spender, coin, ..scene };
     let (tx, entries) = again.payment(Some(&again.spender)).build();
@@ -121,7 +121,7 @@ fn only_the_output_it_names_for_spending_opens_the_spend_path() {
     // An output of the fixture script with another tag, one with the very same script and value in
     // another lineage, and the recovery controller. The controller names a covenant ID, not a
     // script.
-    let twin = scene.spender.twin(&scene.kit);
+    let twin = OpenController::twin(&scene.kit, &scene.spender);
     for other in [&scene.unnamed, &twin, &scene.recoverer] {
         let (tx, entries) = scene.payment(Some(other)).build();
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
@@ -253,7 +253,7 @@ fn beside_its_recovery_controller_the_controller_comes_back_holding_two_new_name
 
     // The spend controller that was replaced does not open the spend path afterwards, and the new
     // one does. The account and its coin are the outputs they were before the recovery.
-    let old_recoverer = scene.recoverer.successor_at(&recovery, AT_NAMED);
+    let old_recoverer = controller_after(&scene.recoverer, &recovery);
     let after = Scene { controller: renewed, recoverer: old_recoverer, ..scene };
     let (tx, entries) = after.payment(Some(&after.spender)).build();
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
@@ -282,7 +282,7 @@ fn only_the_output_it_names_for_recovery_opens_the_recovery_path() {
 
     // An output of the fixture script with another tag, one with the very same script and value in
     // another lineage, and the spend controller.
-    let twin = scene.recoverer.twin(&scene.kit);
+    let twin = OpenController::twin(&scene.kit, &scene.recoverer);
     for other in [&scene.unnamed, &twin, &scene.spender] {
         let (tx, entries) = scene.recovery(&next, Some(other)).build();
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
@@ -349,7 +349,7 @@ fn a_recovery_that_installs_zero_closes_that_path_like_any_dead_name() {
             let (tx, entries) = scene.recovery(&next, Some(&scene.recoverer)).build();
             tx.assert_accepted(&entries);
             let controller = scene.controller.successor(&next, &tx).unwrap();
-            let recoverer = scene.recoverer.successor_at(&tx, AT_NAMED);
+            let recoverer = controller_after(&scene.recoverer, &tx);
             let closed = Scene { controller, recoverer, ..scene };
             if spend_slot {
                 for beside in [None, Some(&closed.spender), Some(&closed.unnamed)] {
@@ -859,7 +859,7 @@ fn a_policy_that_names_no_recovery_controller_yet_recovers_beside_its_spend_cont
     tx.assert_accepted(&entries);
 
     let controller = scene.controller.successor(&next, &tx).unwrap();
-    let spender = scene.spender.successor_at(&tx, AT_NAMED);
+    let spender = controller_after(&scene.spender, &tx);
     let named = Scene { controller, spender, ..scene };
     let again = named.renamed(named.unnamed.id);
     let (tx, entries) = named.recovery(&again, Some(&named.spender)).build();

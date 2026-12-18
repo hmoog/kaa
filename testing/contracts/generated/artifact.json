@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "id": "29c09936840e26fa172ac853cf13d4af10bd7eacb9a6ef78eab9ed6d5c4cdec2",
+  "generator": {
+    "name": "argentc",
+    "version": "0.1.0"
+  },
+  "app": "KaaOpenType",
+  "dependencies": {},
+  "root": "contracts/open.ag",
+  "modules": [
+    "contracts/open.ag"
+  ],
+  "argent": {
+    "template_plan": {
+      "templates": {
+        "template/open": {
+          "actor": "Open",
+          "contract": "Open",
+          "symbol": "gen__open_template",
+          "sil_template_hash": [102, 56, 19, 81, 88, 1, 25, 110, 148, 158, 14, 2, 15, 156, 237, 93, 184, 6, 19, 197, 8, 168, 197, 217, 70, 33, 81, 172, 153, 129, 181, 149],
+          "actor_type_handle": {
+            "state": "OpenState",
+            "context_fields": [],
+            "template": {
+              "prefix": [107],
+              "suffix": [108, 118, 4, 131, 182, 93, 37, 135, 99, 117, 120, 130, 82, 157, 117, 185, 203, 81, 156, 105, 185, 0, 204, 118, 194, 185, 190, 156, 105, 118, 195, 185, 191, 135, 105, 117, 117, 117, 81, 103, 106, 104],
+              "hash": [102, 56, 19, 81, 88, 1, 25, 110, 148, 158, 14, 2, 15, 156, 237, 93, 184, 6, 19, 197, 8, 168, 197, 217, 70, 33, 81, 172, 153, 129, 181, 149]
+            }
+          }
+        }
+      },
+      "runtime_states": {},
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {}
+    },
+    "interfaces": {
+      "exports": {
+        "Open": {
+          "id": "interface/actor/Open",
+          "state": "OpenState",
+          "fingerprint_hex": "6ab142a411e56bbca92e5cc123c9e19ff668dde2723e5942d796591bc8e9858c"
+        }
+      },
+      "imports": {}
+    },
+    "states": {
+      "OpenState": {
+        "fields": [
+          {
+            "name": "tag",
+            "type": {
+              "kind": "fixed_bytes",
+              "len": 32
+            }
+          }
+        ]
+      }
+    },
+    "actors": {
+      "Open": {
+        "state": "OpenState",
+        "abi": {
+          "contract": "Open"
+        },
+        "entries": {
+          "spend": {
+            "kind": "leader",
+            "abi": {
+              "contract": "Open",
+              "entry": "spend"
+            },
+            "hidden_params": [],
+            "template_selectors": [],
+            "consumes": [],
+            "emits": {
+              "kind": "outputs",
+              "outputs": [
+                {
+                  "name": "next",
+                  "actors": [
+                    "Open"
+                  ]
+                }
+              ]
+            },
+            "routes": [
+              {
+                "output": "next",
+                "successor": {
+                  "kind": "exact_self"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "sil_abi": {
+    "schema_version": 1,
+    "compiler_version": "0.1.3",
+    "structs": {},
+    "contracts": {
+      "Open": {
+        "source_path": "sil/Open.sil",
+        "runtime_state": {
+          "source": "State",
+          "fields": [
+            {
+              "name": "tag",
+              "type": {
+                "kind": "fixed_bytes",
+                "len": 32
+              }
+            }
+          ]
+        },
+        "entries": {
+          "spend": {
+            "dispatch_tag": "83b65d25",
+            "params": [
+              {
+                "name": "caller_ref",
+                "type": {
+                  "kind": "fixed_bytes",
+                  "len": 2
+                }
+              }
+            ]
+          }
+        },
+        "compiled": {
+          "bytecode": [
+            107, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 108, 118, 4, 131, 182, 93, 37, 135, 99, 117, 120, 130, 82, 157, 117, 185, 203, 81, 156, 105, 185, 0, 204, 118, 194, 185, 190, 156, 105, 118,
+            195, 185, 191, 135, 105, 117, 117, 117, 81, 103, 106, 104
+          ],
+          "template_hash": [102, 56, 19, 81, 88, 1, 25, 110, 148, 158, 14, 2, 15, 156, 237, 93, 184, 6, 19, 197, 8, 168, 197, 217, 70, 33, 81, 172, 153, 129, 181, 149],
+          "state_span": {
+            "offset": 1,
+            "len": 33
+          }
+        }
+      }
+    }
+  }
+}

@@ -35,7 +35,7 @@ fn the_account_is_spent_beside_the_controller_it_names_and_comes_back() {
     next.check().unwrap();
 
     // And again, from the successors.
-    let (tx, entries) = spend(&kit, &next, &controller.successor(&tx), Keep, &[], &[]);
+    let (tx, entries) = spend(&kit, &next, &controller_after(&controller, &tx), Keep, &[], &[]);
     tx.assert_accepted(&entries);
 
     // The hand-built layout is the same transaction to the scripts.
@@ -62,8 +62,8 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
     // one output, known by its ID. Its script is not what the account names.
     let stranger = OpenController::open(&kit, 0x33);
     assert_eq!(
-        stranger.script_public_key(&kit) == controller.script_public_key(&kit),
-        stranger.tag == controller.tag
+        stranger.coin.utxo.script_public_key == controller.coin.utxo.script_public_key,
+        stranger.state.tag == controller.state.tag
     );
     let (tx, entries) = raw(
         &[Input::account(&account, Keep), Input::controller(&stranger)],
@@ -121,7 +121,7 @@ fn the_controller_receives_the_reference_to_the_account() {
     // bytes in each. The account reads the bytes of the witness, so it asks for the one form: the
     // opcode that pushes two bytes, then the two. Here the same caller reference is pushed by
     // `OpPushData1`. The controller passes, and the account refuses.
-    let honest = controller.signature_script_asked(caller_at(0, false));
+    let honest = controller.state.witness(caller_at(0, false));
     assert_eq!(honest[..3], [0x02, 0x01, 0x00]);
     let reworded = Input {
         signature_script: [&[OpPushData1, 0x02, 0x01, 0x00][..], &honest[3..]].concat(),
@@ -267,7 +267,7 @@ fn the_account_comes_back_as_one_output_bound_to_it() {
 
     // A successor that is not an account: the ID on another script.
     for script in [
-        controller.script_public_key(&kit),
+        controller.coin.utxo.script_public_key.clone(),
         Address::try_new(account.id).unwrap().script_public_key(),
         ScriptPublicKey::ordinary(),
     ] {
@@ -299,8 +299,8 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     // From then on it follows the second controller, and not the first.
     let (tx, entries) = spend(&kit, &moved, &second, Keep, &[], &[]);
     tx.assert_accepted(&entries);
-    let left =
-        first.successor(&spend(&kit, &account, &first, ChangeController(second.id), &[], &[]).0);
+    let leaving = spend(&kit, &account, &first, ChangeController(second.id), &[], &[]).0;
+    let left = controller_after(&first, &leaving);
     let (tx, entries) = raw(
         &[Input::account(&moved, Keep), Input::controller(&left)],
         &[account_output(&moved, &moved.state, RESERVE, 0), controller_output(&kit, &left, 1)],

@@ -5,7 +5,7 @@
 use argent_runtime::{BuilderError, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep};
 use kaa_devkit_argent::{
-    Kit, TxContextExt,
+    Controller, Kit, TxContextExt,
     kcc20::{Token, Transfer},
 };
 use kaa_devkit_wallet::{Coin, Live, TransactionExt};
@@ -25,7 +25,7 @@ pub fn token_kit() -> Kit<'static> {
 pub fn token_spend(
     kit: &Kit<'_>,
     account: &Live<Account>,
-    controller: &OpenController,
+    controller: &Live<OpenController>,
     coins: &[Coin],
     outputs: &[TransactionOutput],
     transfers: &[Transfer],
@@ -44,7 +44,7 @@ pub fn token_spend(
 pub fn try_token_spend(
     kit: &Kit<'_>,
     account: &Live<Account>,
-    controller: &OpenController,
+    controller: &Live<OpenController>,
     coins: &[Coin],
     outputs: &[TransactionOutput],
     transfers: &[Transfer],
@@ -55,7 +55,7 @@ pub fn try_token_spend(
         .unwrap()
         .actor_input(
             OpenController::ACTOR,
-            controller.state(),
+            controller.state.values(),
             OpenController::call(caller_at(0, false)),
             controller.coin.outpoint,
             controller.coin.utxo.clone(),
@@ -63,7 +63,7 @@ pub fn try_token_spend(
         )
         .actor_output(
             OpenController::ACTOR,
-            controller.state(),
+            controller.state.values(),
             CovenantBinding::new(1, controller.id),
             controller.coin.utxo.amount,
         );
