@@ -2,7 +2,7 @@
 //!
 //! The account's script refuses a layout that does not pair it with its controller. The library
 //! checks the same before a signer uses a key, and gives a reason instead of a failed execution:
-//! [`Live::check_paired`] for a finished transaction, [`TxContextExt::account`] for the place an
+//! [`Live::check_continued`] for a finished transaction, [`TxContextExt::account`] for the place an
 //! account is appended at, and [`Policy::check_laid_in`] for a policy at its input with its one
 //! successor. Each account layout the library refuses here is also run in the script engine, where
 //! the account's script refuses it too.
@@ -33,7 +33,7 @@ fn change() -> TransactionOutput {
 
 #[track_caller]
 fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Live<Account>], refusal: Error) {
-    assert_eq!(Live::check_paired(tx, entries, accounts).unwrap_err(), refusal);
+    assert_eq!(Live::check_continued(tx, entries, accounts).unwrap_err(), refusal);
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &[coin(0x92), me(), asked_by(1)],
         &[change(), kept(1), controller_output(&kit, &controller, 2)],
     );
-    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(Live::check_continued(&tx, &entries, &[&account]).unwrap(), vec![1]);
     tx.assert_accepted(&entries);
 
     // A coin between the account and its controller, and the controller in front of the account:
@@ -60,11 +60,11 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &[me(), coin(0x93), asked_by(0)],
         &[kept(0), change(), controller_output(&kit, &controller, 2)],
     );
-    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), vec![0]);
+    assert_eq!(Live::check_continued(&tx, &entries, &[&account]).unwrap(), vec![0]);
     tx.assert_accepted(&entries);
     let (tx, entries) =
         raw(&[asked_by(1), me()], &[controller_output(&kit, &controller, 0), kept(1)]);
-    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(Live::check_continued(&tx, &entries, &[&account]).unwrap(), vec![1]);
     tx.assert_accepted(&entries);
 
     // Another open controller in its place.
@@ -87,7 +87,7 @@ fn the_library_refuses_an_account_without_the_controller_it_names() {
         &[coin(0x95), me(), asked_by(1)],
         &[kept(1), change(), controller_output(&kit, &controller, 2)],
     );
-    assert_eq!(Live::check_paired(&tx, &entries, &[&account]).unwrap(), vec![1]);
+    assert_eq!(Live::check_continued(&tx, &entries, &[&account]).unwrap(), vec![1]);
     tx.assert_accepted(&entries);
 
     // No successor, a successor bound to another input, and two.
@@ -164,7 +164,7 @@ fn the_library_refuses_two_accounts_that_name_one_controller() {
             controller_output(&kit, &own, 3),
         ],
     );
-    assert_eq!(Live::check_paired(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
+    assert_eq!(Live::check_continued(&tx, &entries, &[&first, &other]).unwrap(), vec![0, 2]);
     tx.assert_accepted(&entries);
 }
 
