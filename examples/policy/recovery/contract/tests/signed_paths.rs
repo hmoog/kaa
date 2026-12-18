@@ -37,6 +37,7 @@ use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery_contract::{Error, Recoverable, RecoverableExt, Recovery};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::Ots;
+use kaa_examples_sigscheme_ots_testing::JournalTestExt;
 use kaa_examples_sigscheme_ots_wallet::{Error::Devkit, Journal};
 use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, Transaction};
 use keys::{Plan, *};

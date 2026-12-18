@@ -106,12 +106,12 @@ pub fn account_output(
 pub fn controller_output(
     kit: &Kit<'_>,
     controller: &OpenController,
-    input: u16,
+    input: usize,
 ) -> TransactionOutput {
     TransactionOutput::with_covenant(
         controller.coin.utxo.amount,
         controller.script_public_key(kit),
-        Some(CovenantBinding::new(input, controller.id)),
+        Some(CovenantBinding::new(input as u16, controller.id)),
     )
 }
 

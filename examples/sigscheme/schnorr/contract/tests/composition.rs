@@ -16,24 +16,13 @@
 //! Every transaction runs in Rusty Kaspa's script engine with covenant rules on. That is local
 //! execution, not acceptance by a node. Every key is a public test value.
 
-use std::sync::OnceLock;
-
-use argent_runtime::Artifact;
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit_argent::{Controller, Error as DevkitError, Kit, LiveExt, Spend};
+use kaa_devkit_argent::{Error as DevkitError, Kit, LiveExt, Spend};
 use kaa_devkit_wallet::{Coin, Live};
-use kaa_examples_policy_recovery_contract::{
-    self as recovery, Recoverable, RecoverableExt, Recovery,
-};
+use kaa_examples_policy_recovery_contract::{Recoverable, RecoverableExt, Recovery};
+use kaa_examples_policy_recovery_testing::scripts as recovery_scripts;
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 use kaa_examples_sigscheme_schnorr_testing::*;
-
-fn recovery_scripts() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        recovery::Recoverable::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap()
-    })
-}
 
 /// The kit over the apps of both libraries: the Schnorr sigscheme and the recovery policy.
 fn kit_of_both() -> Kit<'static> {

@@ -170,7 +170,7 @@ fn payment() -> TransactionOutput {
 
 /// The successor of an open controller pulled in at input `input`.
 fn pulled(kit: &Kit<'_>, controller: &OpenController, input: u16) -> TransactionOutput {
-    controller_output(kit, controller, input)
+    controller_output(kit, controller, input.into())
 }
 
 /// `controller` asked by the policy at input 1: on the spend path for a caller that is only spent,

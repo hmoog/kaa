@@ -9,8 +9,6 @@ version.workspace      = true
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
-# The Argent compiler, for the fixture that checks nothing (contracts/open.ag).
-argent.workspace                                = true
 argent-runtime.workspace                        = true
 kaa-core-account.workspace                      = true
 kaa-devkit-argent.workspace                     = true

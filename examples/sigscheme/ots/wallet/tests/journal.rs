@@ -281,7 +281,7 @@ fn authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signa
     assert_eq!(again.signature, first.signature);
     assert_eq!(again.transaction.id(), first.transaction.id());
     // The account's witness and the controller's, which holds the signature.
-    for index in [AT_ACCOUNT, AT_OTS] {
+    for index in [AT_ACCOUNT, AT_CONTROLLER] {
         assert_eq!(
             again.transaction.inputs[index].signature_script,
             first.transaction.inputs[index].signature_script
@@ -723,7 +723,7 @@ fn a_key_of_the_chain_can_move_the_account() {
     assert_eq!((moved.id, moved.state), (account.id, Account::try_new(target.id).unwrap()));
     // With the account's successor put back as it was, the controller refuses: the key signed the
     // other transaction.
-    refused_only_by(&honest.build(&kit, &released.signature), &honest.entries(), AT_OTS);
+    refused_only_by(&honest.build(&kit, &released.signature), &honest.entries(), AT_CONTROLLER);
 
     // The key is bound to the move as to any other message. The signer that runs nothing first
     // gives the same signature again, the stored transaction is the move, and the payment that
@@ -784,7 +784,7 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
     let mut layout = Raw::honest(&kit, &plan);
     layout.build(&kit, &first.signature).assert_accepted(&layout.entries());
     layout.extras.push(Extra::ordinary(Coin::ordinary(0xa1, FEE)));
-    refused_only_by(&layout.build(&kit, &first.signature), &layout.entries(), AT_OTS);
+    refused_only_by(&layout.build(&kit, &first.signature), &layout.entries(), AT_CONTROLLER);
     // The owner does not raise it by signing again either: the same payment with a higher fee is
     // another message.
     let mut dearer = plan.clone();
@@ -1270,7 +1270,11 @@ fn a_stopped_chain_stays_stopped() {
     // spend passes. Signed by the key after it, the controller refuses it.
     let layout = Raw::honest(&kit, &plan);
     (layout.owner_signed(&kit, slot_key(&MASTER, 1))).assert_accepted(&layout.entries());
-    refused_only_by(&layout.owner_signed(&kit, slot_key(&MASTER, 2)), &layout.entries(), AT_OTS);
+    refused_only_by(
+        &layout.owner_signed(&kit, slot_key(&MASTER, 2)),
+        &layout.entries(),
+        AT_CONTROLLER,
+    );
 
     // An account that names the controller directly has no second way. Nothing but that controller
     // spends the account, and only a signature of the key the chain stopped at changes the name the

@@ -4,10 +4,10 @@
 //! Every key and UTXO here is a public test value. Never use one with real funds.
 //!
 //! The recovery policy's library holds no signature scheme. Wherever a recovery policy takes a
-//! spend controller or a recovery controller, the tests that use only this crate name an output of
-//! the fixture in `contracts/open.ag`, which checks nothing. Anybody can then build every
-//! transaction, and whatever still holds is enforced by the recovery policy's script alone. Never
-//! name an output of that fixture in a real account. The tests that put a signature scheme in the
+//! spend controller or a recovery controller, the tests that use only this crate name an open
+//! controller of kaa-testing ([`OpenController`]), which checks nothing. Anybody can then build
+//! every transaction, and whatever still holds is enforced by the recovery policy's script alone.
+//! Never name an open controller in a real account. The tests that put a signature scheme in the
 //! slots bring their own.
 //!
 //! Transactions are built by hand, with the witnesses the library hands out, so that a test can
@@ -17,13 +17,14 @@
 //! runs in Rusty Kaspa's script engine with covenant rules on. That is local execution, not
 //! acceptance by a node.
 
-use std::{path::Path, sync::OnceLock};
+use std::sync::OnceLock;
 
-use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
+use argent_runtime::{Artifact, InputSigScript};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
-use kaa_devkit_wallet::{Coin, Live, TransactionExt, Word};
+use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_wallet::{Coin, Live, TransactionExt};
 use kaa_examples_policy_recovery_contract::{Error, Recoverable, Recovery};
+use kaa_testing::open::{OpenController, controller_output};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -44,87 +45,9 @@ pub fn scripts() -> &'static Artifact {
     })
 }
 
-/// The fixture, compiled as an app of its own.
-pub fn open_fixture() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        let directory = tempfile::tempdir().unwrap();
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts/open.ag");
-        argent::build_file(source, directory.path().join("open")).unwrap()
-    })
-}
-
-/// The script in a kit that also knows the fixture.
+/// The script in a kit that also knows the open controller.
 pub fn kit() -> Kit<'static> {
-    Kit::new(&[scripts(), open_fixture()]).unwrap()
-}
-
-// ---------------------------------------------------------------------------
-// The fixture that checks nothing
-// ---------------------------------------------------------------------------
-
-/// The live output of the fixture: it agrees to every transaction.
-#[derive(Clone, Debug)]
-pub struct Fixture {
-    /// Its covenant ID.
-    pub id: Hash,
-    /// The output it stands in.
-    pub coin: Coin,
-    /// The state it holds, which only tells two fixtures apart.
-    pub tag: Word,
-}
-
-impl Fixture {
-    /// Fund a fixture output and return it verified.
-    pub fn open(kit: &Kit<'_>, tag: u8) -> Self {
-        Self::funded_by(kit, tag, &Coin::funding(tag, 1, RESERVE + FEE))
-    }
-
-    /// Another output of the same script, with the same tag and the same value, funded by another
-    /// coin. It is another lineage: nothing but its covenant ID tells it from `self`.
-    pub fn twin(&self, kit: &Kit<'_>) -> Self {
-        let twin = Self::funded_by(kit, self.tag[0], &Coin::funding(self.tag[0], 6, RESERVE + FEE));
-        assert_eq!(twin.coin.utxo.script_public_key, self.coin.utxo.script_public_key);
-        assert_ne!(twin.id, self.id);
-        twin
-    }
-
-    /// As an input beside the recovery policy at input 1, which asks it about a spend.
-    pub fn input(&self) -> Extra {
-        self.input_asked(caller_at(AT_CONTROLLER, false))
-    }
-
-    /// As an input beside the caller that `caller_ref` names. The witness holds nothing else: the
-    /// fixture answers every caller.
-    pub fn input_asked(&self, caller_ref: CallerRef) -> Extra {
-        let args = [ArtifactValue::Bytes(caller_ref.number().to_vec())];
-        let signature_script = open_fixture()
-            .entry_signature_script(OPEN_CONTRACT, state! { tag: self.tag }, "spend", &args)
-            .unwrap();
-        Extra { coin: self.coin.clone(), signature_script }
-    }
-
-    /// Its successor, admitted by input `input`.
-    pub fn output(&self, input: usize) -> TransactionOutput {
-        self.coin.back(self.coin.utxo.script_public_key.clone(), self.id, input)
-    }
-
-    /// The fixture after a transaction that returns it as output `index`.
-    pub fn successor(&self, tx: &Transaction, index: usize) -> Self {
-        let coin = Coin::from_output(tx, index as u32).unwrap();
-        assert_eq!(coin.utxo.covenant_id, Some(self.id));
-        Self { id: self.id, coin, tag: self.tag }
-    }
-
-    /// A fixture output holding 32 bytes of `tag`, funded by `coin` and verified.
-    fn funded_by(kit: &Kit<'_>, tag: u8, coin: &Coin) -> Self {
-        let word = [tag; 32];
-        let script = kit.script_public_key_for_actor(OPEN, state! { tag: word }).unwrap();
-        let tx =
-            kit.genesis(coin, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
-        let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
-        Self { id, coin, tag: word }
-    }
+    Kit::new(&[scripts(), OpenController::app()]).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -181,8 +104,14 @@ pub fn open_recoverable_unchecked(
 // Transactions by hand
 // ---------------------------------------------------------------------------
 
-/// A recovery policy as an input of a transaction built by hand.
+/// A recovery policy, and the open controller it asks, as inputs of a transaction built by hand.
 pub trait ExtraExt {
+    /// The open controller `controller` beside the recovery policy at input 1, which asks it about
+    /// a spend.
+    fn named(controller: &OpenController) -> Extra {
+        Extra::controller_asked(controller, caller_at(AT_CONTROLLER, false))
+    }
+
     /// A recovery policy on its spend path, beside the account at input 0, which is only spent.
     fn spending(kit: &Kit<'_>, controller: &Live<Recoverable>) -> Extra {
         Self::spending_asked(kit, controller, caller_at(AT_ACCOUNT, false))
@@ -234,7 +163,7 @@ pub fn payment(
     kit: &Kit<'_>,
     account: &Live<Account>,
     controller: &Live<Recoverable>,
-    beside: Option<&Fixture>,
+    beside: Option<&OpenController>,
     coin: &Coin,
 ) -> Layout {
     let mut pairs = vec![
@@ -245,22 +174,27 @@ pub fn payment(
         (Extra::spending(kit, controller), controller.back(kit, &controller.state, AT_CONTROLLER)),
     ];
     if let Some(beside) = beside {
-        pairs.push((beside.input(), beside.output(AT_NAMED)));
+        pairs.push((Extra::named(beside), controller_output(kit, beside, AT_NAMED)));
     }
     pairs.push((Extra::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
     Layout::paired(pairs)
 }
 
-/// The same payment by an account that names a fixture output directly: the account is input 0,
+/// The same payment by an account that names an open controller directly: the account is input 0,
 /// `controller` is input 1, and the coin is the last input. No recovery policy is in the
 /// transaction.
-pub fn direct_payment(account: &Live<Account>, controller: &Fixture, coin: &Coin) -> Layout {
+pub fn direct_payment(
+    kit: &Kit<'_>,
+    account: &Live<Account>,
+    controller: &OpenController,
+    coin: &Coin,
+) -> Layout {
     Layout::paired(vec![
         (
             Extra::account(account, Keep),
             account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
-        (controller.input_asked(caller_at(AT_ACCOUNT, false)), controller.output(AT_CONTROLLER)),
+        (Extra::controller(controller), controller_output(kit, controller, AT_CONTROLLER)),
         (Extra::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
 }
@@ -274,21 +208,22 @@ pub fn payer() -> (Extra, TransactionOutput) {
 // One account behind one recovery policy
 // ---------------------------------------------------------------------------
 
-/// An account that names a recovery policy, which names one fixture output for spending and another
-/// for recovery. A third fixture output is named by nobody. The account holds one coin of 10 KAS.
+/// An account that names a recovery policy, which names one open controller for spending and
+/// another for recovery. A third open controller is named by nobody. The account holds one coin of
+/// 10 KAS.
 pub struct Scene {
-    /// The script in a kit that also knows the fixture.
+    /// The script in a kit that also knows the open controller.
     pub kit: Kit<'static>,
     /// The account.
     pub account: Live<Account>,
     /// The recovery policy the account names.
     pub controller: Live<Recoverable>,
-    /// The output the controller names for spending.
-    pub spender: Fixture,
-    /// The output the controller names for recovery.
-    pub recoverer: Fixture,
-    /// An output nobody names.
-    pub unnamed: Fixture,
+    /// The open controller the recovery policy names for spending.
+    pub spender: OpenController,
+    /// The open controller the recovery policy names for recovery.
+    pub recoverer: OpenController,
+    /// An open controller nobody names.
+    pub unnamed: OpenController,
     /// The coin at the account's address.
     pub coin: Coin,
 }
@@ -296,8 +231,11 @@ pub struct Scene {
 /// The scene.
 pub fn scene() -> Scene {
     let kit = kit();
-    let (spender, recoverer, unnamed) =
-        (Fixture::open(&kit, 0x21), Fixture::open(&kit, 0x22), Fixture::open(&kit, 0x23));
+    let (spender, recoverer, unnamed) = (
+        OpenController::open(&kit, 0x21),
+        OpenController::open(&kit, 0x22),
+        OpenController::open(&kit, 0x23),
+    );
     let controller = open_recoverable(&kit, 0x31, spender.id, Recovery::Controller(recoverer.id));
     let account = kit.open_account(0x41, controller.id);
     let coin = kit.deposit(account.id, 0x51, 10 * KAS);
@@ -326,7 +264,7 @@ impl Scene {
     }
 
     /// [`payment`] by this account, with its controller and its coin.
-    pub fn payment(&self, beside: Option<&Fixture>) -> Layout {
+    pub fn payment(&self, beside: Option<&OpenController>) -> Layout {
         payment(&self.kit, &self.account, &self.controller, beside, &self.coin)
     }
 
@@ -335,7 +273,7 @@ impl Scene {
     /// and `beside` stands at input 2 if there is one, asked by input 1: about a change if `next`
     /// is not what the controller holds, and about a spend otherwise. Neither the account nor the
     /// spend controller is in the transaction.
-    pub fn recovery(&self, next: &Recoverable, beside: Option<&Fixture>) -> Layout {
+    pub fn recovery(&self, next: &Recoverable, beside: Option<&OpenController>) -> Layout {
         let caller_ref = caller_at(AT_CONTROLLER, *next != self.controller.state);
         let mut pairs = vec![
             payer(),
@@ -345,7 +283,10 @@ impl Scene {
             ),
         ];
         if let Some(beside) = beside {
-            pairs.push((beside.input_asked(caller_ref), beside.output(AT_NAMED)));
+            pairs.push((
+                Extra::controller_asked(beside, caller_ref),
+                controller_output(&self.kit, beside, AT_NAMED),
+            ));
         }
         Layout::paired(pairs)
     }
@@ -357,15 +298,7 @@ impl Scene {
     }
 }
 
-/// Where the scenes below put the account, as an input and as an output. No script fixes a place: a
-/// controller is found by its covenant ID, and a successor by its binding.
-pub const AT_ACCOUNT: usize = 0;
-/// Where the scenes below put the recovery policy the account names.
-pub const AT_CONTROLLER: usize = 1;
-/// Where the scenes below put the controller that a path asks.
+/// Where the scenes put the controller that a path of the recovery policy at [`AT_CONTROLLER`]
+/// asks. No script fixes a place: a controller is found by its covenant ID, and a successor by its
+/// binding.
 pub const AT_NAMED: usize = 2;
-
-/// The fixture that checks nothing, qualified by its app.
-pub const OPEN: &str = "kaa_open_fixture::Open";
-/// The fixture's contract, as its artifact names it.
-const OPEN_CONTRACT: &str = "Open";

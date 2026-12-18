@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
-use kaa_devkit_argent::{Controller, Kit, Result, SigScheme, Spend};
+use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
 use kaa_devkit_wallet::{AddressExt, Coin, Live, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -26,24 +26,10 @@ use kaspa_consensus_core::{
     subnets::SUBNETWORK_ID_NATIVE,
     tx::{Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
-use kaspa_txscript::script_builder::ScriptBuilder;
 use secp256k1::{Keypair, constants::SCHNORR_SIGNATURE_SIZE};
 
 /// A transaction made of one spend that a Schnorr sigscheme signs.
 pub type Plan = kaa_testing::Plan<Schnorr>;
-
-/// Signing a [`Plan`] with a key the test holds.
-pub trait PlanExt {
-    /// The plan's message signed by `key`, after every check. Whether `key` is the one the
-    /// controller holds is for the script to say.
-    fn sign(&self, kit: &Kit<'_>, key: &Keypair) -> Result<[u8; SCHNORR_SIGNATURE_SIZE]>;
-}
-
-impl PlanExt for Plan {
-    fn sign(&self, kit: &Kit<'_>, key: &Keypair) -> Result<[u8; SCHNORR_SIGNATURE_SIZE]> {
-        Schnorr::sign(key, &self.message(kit)?)
-    }
-}
 
 // ---------------------------------------------------------------------------
 // The script and keys
@@ -181,8 +167,8 @@ pub fn sign_exactly(
 /// and however long it is, and `next_key`. It starts with [`ONLY_SPENT`].
 ///
 /// The library's witness takes 64 bytes and no other length. For another length this builds that
-/// witness with a stand-in and puts the engine's canonical push of `signature` where the stand-in's
-/// stands.
+/// witness with a stand-in and puts the push of `signature` where the stand-in's stands
+/// ([`replace_push`]).
 pub fn put_signature(
     kit: &Kit<'_>,
     tx: &mut Transaction,
@@ -197,20 +183,10 @@ pub fn put_signature(
         Err(_) => {
             const STAND_IN: [u8; SCHNORR_SIGNATURE_SIZE] = [0x5a; SCHNORR_SIGNATURE_SIZE];
             let encoded = signature_script(kit, state, &ONLY_SPENT, &STAND_IN, next_key);
-            let pushed = push(&STAND_IN);
-            let at: Vec<usize> = (0..encoded.len() - pushed.len())
-                .filter(|at| encoded[*at..].starts_with(&pushed))
-                .collect();
-            assert_eq!(at.len(), 1, "the stand-in is pushed once");
-            [&encoded[..at[0]], &push(signature), &encoded[at[0] + pushed.len()..]].concat()
+            replace_push(&encoded, &STAND_IN, signature)
         }
     };
     tx.finalize();
-}
-
-/// The engine's canonical push of `data`.
-pub fn push(data: &[u8]) -> Vec<u8> {
-    ScriptBuilder::new().add_data(data).unwrap().drain()
 }
 
 /// The witness of the account at input 0 for the operation beside it, and of each coin of `account`
@@ -250,14 +226,9 @@ pub fn sign(keypair: &Keypair, m: &Word) -> [u8; SCHNORR_SIGNATURE_SIZE] {
 /// What the coin of a [`Scene`] holds.
 pub const DEPOSIT: u64 = 10 * KAS;
 
-/// Where the account stands, as an input and as an output. The account's own script fixes it.
-pub const AT_ACCOUNT: usize = 0;
-/// Where the controller stands beside an account that names it, and its successor. The account's
-/// script asks for it there.
-pub const AT_CONTROLLER: usize = 1;
 /// The coin of a payment: the first input after the account and its controller.
-pub const AT_COIN: usize = 2;
+pub const AT_COIN: usize = FIRST_FREE;
 /// The payee of a payment: the first output after the two successors.
-pub const AT_PAYEE: usize = 2;
+pub const AT_PAYEE: usize = FIRST_FREE;
 /// The change of a payment, at the account's address.
-pub const AT_CHANGE: usize = 3;
+pub const AT_CHANGE: usize = FIRST_FREE + 1;

@@ -7,96 +7,25 @@
 //! Every key and seed here is a public test value.
 #![allow(dead_code)]
 
-use std::sync::OnceLock;
-
-use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, AccountOperation::ChangeController, CallerRef};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
+use kaa_devkit_argent::{Controller, Kit, Spend};
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery_contract::{Recoverable, RecoverableExt, Recovery};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
-use kaa_examples_sigscheme_ots_wallet::{Authorized, Journal, SigningKey};
+use kaa_examples_sigscheme_ots_testing::signature_script;
+/// What the tests of the one-time-signature sigscheme share: its compiled script, a chain of
+/// one-time keys, and a transaction it signs.
+pub use kaa_examples_sigscheme_ots_testing::{Chain, Plan, scripts as ots_scripts};
+use kaa_examples_sigscheme_ots_wallet::SigningKey;
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
-/// A transaction made of one spend that a one-time-signature sigscheme signs.
-pub type Plan = kaa_testing::Plan<Ots>;
-
-/// The journal over a [`Plan`]: the plan's transaction as a context whose spend signs through the
-/// journal.
-pub trait JournalTestExt {
-    /// [`Journal::authorize`] for the plan's transaction.
-    fn authorize_plan(
-        &self,
-        kit: &Kit<'_>,
-        plan: &Plan,
-    ) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized>;
-}
-
-impl JournalTestExt for Journal {
-    fn authorize_plan(
-        &self,
-        kit: &Kit<'_>,
-        plan: &Plan,
-    ) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized> {
-        self.authorize(kit, &plan.context(kit, |message| Ok(self.sign_request(message)?))?)
-    }
-}
-
-pub fn ots_scripts() -> &'static Artifact {
-    static BUILT: OnceLock<Artifact> = OnceLock::new();
-    BUILT.get_or_init(|| Ots::CONTRACTS.compile(tempfile::tempdir().unwrap().path()).unwrap())
-}
-
 /// The kit both libraries take: over the recovery policy and the one-time-signature sigscheme.
 pub fn signing_kit() -> Kit<'static> {
     Kit::new(&[scripts(), ots_scripts()]).unwrap()
-}
-
-/// A chain of one-time keys built from fixed seeds: the order a wallet signs in. Key 0 signs first,
-/// and `public_keys[i]` is the public key of key `i`.
-pub struct Chain {
-    pub seeds: Vec<Word>,
-    pub public_keys: Vec<Word>,
-}
-
-impl Chain {
-    pub fn new(tag: u8, length: u8) -> Self {
-        let seeds: Vec<Word> = (0..length).map(|i| [tag.wrapping_add(i); 32]).collect();
-        let public_keys =
-            seeds.iter().map(|seed| SigningKey::from_seed(*seed).public_key()).collect();
-        Self { seeds, public_keys }
-    }
-
-    pub fn head(&self) -> Word {
-        self.public_keys[0]
-    }
-
-    pub fn key(&self, index: usize) -> SigningKey {
-        SigningKey::from_seed(self.seeds[index])
-    }
-
-    /// The public key a spend with key `index` installs.
-    pub fn after(&self, index: usize) -> Word {
-        self.public_keys[index + 1]
-    }
-}
-
-/// The signature script that spends a sigscheme holding `state` with `signature`, beside the caller
-/// that `caller_ref` names, and leaves it holding the public key `next_public_key`.
-fn signature_script(
-    kit: &Kit<'_>,
-    state: &Ots,
-    caller_ref: &CallerRef,
-    next_public_key: Word,
-    signature: &Signature,
-) -> Vec<u8> {
-    let args =
-        [ArtifactValue::Bytes(next_public_key.to_vec()), ArtifactValue::Bytes(signature.bytes())];
-    state.signature_script(kit, Ots::ENTRY, caller_ref, &args).unwrap()
 }
 
 /// A key chain and the one-time-signature sigscheme that holds its next public key.
@@ -200,7 +129,8 @@ impl Keys {
             &caller_ref,
             plan.next_state.public_key,
             signature,
-        );
+        )
+        .unwrap();
         tx.finalize();
         (tx, entries)
     }
@@ -220,7 +150,8 @@ impl Keys {
         let next_public_key = self.chain.after(self.used);
         let signature = self.key().sign(&tx.signing_hash(entries, index).unwrap());
         tx.inputs[index].signature_script =
-            signature_script(kit, &self.signer.state, &caller_ref, next_public_key, &signature);
+            signature_script(kit, &self.signer.state, &caller_ref, next_public_key, &signature)
+                .unwrap();
         tx.finalize();
     }
 

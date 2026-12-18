@@ -338,7 +338,7 @@ fn tokens_at_the_address_need_a_coin_there_and_any_deposit_will_do() {
         assert_eq!(entries.len(), 4);
         // The owner signed all of it and the ordinary coin is a key lock, so the account, its
         // controller and the coin pass. The token refuses.
-        for index in [AT_ACCOUNT, AT_OTS, coin_at] {
+        for index in [AT_ACCOUNT, AT_CONTROLLER, coin_at] {
             tx.run(&entries, index).unwrap();
         }
         tx.assert_rejected(&entries, token_at);
@@ -544,12 +544,13 @@ fn where_the_tokens_go_is_signed() {
         forged.assert_accepted(&entries);
         // Under the witness the owner released for the first spend, the controller refuses it, and
         // only the controller.
-        forged.inputs[AT_OTS].signature_script = tx.inputs[AT_OTS].signature_script.clone();
+        forged.inputs[AT_CONTROLLER].signature_script =
+            tx.inputs[AT_CONTROLLER].signature_script.clone();
         forged.finalize();
         for index in [AT_ACCOUNT, ADDRESS, TOKEN] {
             forged.run(&entries, index).unwrap();
         }
-        assert!(matches!(forged.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
+        assert!(matches!(forged.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
     }
 
     // The sompi a token output carries. The token does not look at an output's value. The signature
@@ -565,7 +566,7 @@ fn where_the_tokens_go_is_signed() {
         for index in [AT_ACCOUNT, ADDRESS, TOKEN] {
             skimmed.run(&entries, index).unwrap();
         }
-        assert!(matches!(skimmed.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
+        assert!(matches!(skimmed.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
     }
 
     // The covenant an output belongs to. An output that keeps its script and loses its binding is
@@ -574,7 +575,7 @@ fn where_the_tokens_go_is_signed() {
     let mut unbound = tx.clone();
     unbound.outputs[PAID].covenant = None;
     unbound.finalize();
-    assert!(matches!(unbound.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
+    assert!(matches!(unbound.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
     unbound.assert_rejected(&entries, TOKEN);
 }
 
@@ -609,8 +610,8 @@ fn which_token_input_admits_the_outputs_is_signed_and_the_tokens_rule() {
         Some(CovenantBinding::new(TOKEN as u16 + 1, scene.minter.token_id));
     rebound.finalize();
     // The controller's signing hash has changed, so it refuses.
-    assert_ne!(sighash(&rebound, &entries, AT_OTS), sighash(&tx, &entries, AT_OTS));
-    assert!(matches!(rebound.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
+    assert_ne!(sighash(&rebound, &entries, AT_CONTROLLER), sighash(&tx, &entries, AT_CONTROLLER));
+    assert!(matches!(rebound.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
     // The leader finds no output of its own and refuses.
     rebound.assert_rejected(&entries, TOKEN);
 }
@@ -667,7 +668,7 @@ fn no_token_rides_along_unsigned() {
         for index in [AT_ACCOUNT, ADDRESS, TOKEN] {
             carried.run(&entries, index).unwrap();
         }
-        assert!(matches!(carried.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
+        assert!(matches!(carried.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
     }
 
     // An output is refused as well when an input the owner signed admits it. Here the owner signed
@@ -695,7 +696,7 @@ fn no_token_rides_along_unsigned() {
     for index in [AT_ACCOUNT, ADDRESS, TOKEN] {
         tx.run(&entries, index).unwrap();
     }
-    assert!(matches!(tx.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
+    assert!(matches!(tx.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
 }
 
 // ---------------------------------------------------------------------------
@@ -752,7 +753,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let tx = layout.owner_signed(&kit, other_chain.key(0));
     let entries = layout.entries();
     assert_eq!(entries.len(), 5);
-    for index in [AT_OTS, ADDRESS, TOKEN, TOKEN + 1] {
+    for index in [AT_CONTROLLER, ADDRESS, TOKEN, TOKEN + 1] {
         tx.run(&entries, index).unwrap();
     }
     tx.assert_rejected(&entries, AT_ACCOUNT);
@@ -789,7 +790,7 @@ fn tokens_follow_the_account_wherever_the_key_moves_it() {
     let entries = layout.entries();
     // The account, the controller it no longer names, and the token.
     assert_eq!(entries.len(), 3);
-    for index in [AT_OTS, FIRST_FREE] {
+    for index in [AT_CONTROLLER, FIRST_FREE] {
         tx.run(&entries, index).unwrap();
     }
     tx.assert_rejected(&entries, AT_ACCOUNT);
@@ -1029,7 +1030,7 @@ fn a_top_up_voids_a_signature_over_an_open_token_output() {
                 tx.run(&entries, index).unwrap();
             }
             assert_eq!(tx.run(&entries, TOKEN).is_ok(), exact);
-            assert!(matches!(tx.run(&entries, AT_OTS), Err(TxScriptError::VerifyError)));
+            assert!(matches!(tx.run(&entries, AT_CONTROLLER), Err(TxScriptError::VerifyError)));
             // Only a second signature by the same key would do, and a one-time key gives one.
             if exact {
                 (layout.owner_signed(&kit, scene.chain.key(0))).assert_accepted(&entries);
@@ -1157,7 +1158,7 @@ fn a_spend_with_tokens_has_no_bound() {
     println!(
         "12 coins and 3 token inputs to 4 payees and 3 token outputs: {} tx bytes, controller {} script units, token leader {}, the inputs that follow it {} and {}, relay floor {} sompi",
         measured.estimated_tx_bytes,
-        measured.script_units[AT_OTS],
+        measured.script_units[AT_CONTROLLER],
         measured.script_units[leader],
         measured.script_units[leader + 1],
         measured.script_units[leader + 2],
@@ -1171,13 +1172,13 @@ fn a_spend_with_tokens_has_no_bound() {
     let last = short.extras.pop().unwrap();
     let partial = scene.chain.key(0).sign(&short.sighash());
     short.extras.push(last);
-    short.build(&kit, &partial).assert_rejected(&short.entries(), AT_OTS);
+    short.build(&kit, &partial).assert_rejected(&short.entries(), AT_CONTROLLER);
     // Nor does one without the last token output let it follow.
     let mut short = layout.clone();
     let last = short.outputs.pop().unwrap();
     let partial = scene.chain.key(0).sign(&short.sighash());
     short.outputs.push(last);
-    short.build(&kit, &partial).assert_rejected(&short.entries(), AT_OTS);
+    short.build(&kit, &partial).assert_rejected(&short.entries(), AT_CONTROLLER);
 }
 
 /// Where the coin and the first token input of a spend with one coin sit: after the account and the

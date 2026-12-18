@@ -19,10 +19,11 @@
 //! 0, each level right after the input that asks it, and the controller that decides after the last
 //! level, and one test runs every order.
 //!
-//! **Every controller that decides is a fixture that checks nothing here** (the testing crate's
-//! `contracts/open.ag`), where a real chain has a controller that verifies a signature. Anybody can
-//! build every transaction below, so whatever still holds is enforced by the recovery policy's
-//! script alone. `tests/signed_chain.rs` has a chain with a key chain in every slot.
+//! **Every controller that decides is an open controller here**, the fixture of kaa-testing that
+//! checks nothing (`OpenController`), where a real chain has a controller that verifies a
+//! signature. Anybody can build every transaction below, so whatever still holds is enforced by the
+//! recovery policy's script alone. `tests/signed_chain.rs` has a chain with a key chain in every
+//! slot.
 //!
 //! The last test prints what the controller costs. Run it with `--nocapture`.
 //!
@@ -37,6 +38,7 @@ use kaa_devkit_argent::{Kit, LiveExt};
 use kaa_devkit_wallet::{AccountExt, Coin, Live};
 use kaa_examples_policy_recovery_contract::{Error, Recoverable, RecoverableExt, Recovery};
 use kaa_examples_policy_recovery_testing::*;
+use kaa_testing::open::{OpenController, controller_output};
 use kaspa_consensus_core::{
     Hash,
     mass::transaction_estimated_serialized_size,
@@ -51,7 +53,7 @@ use kaspa_consensus_core::{
 #[derive(Clone)]
 struct Level {
     /// The output the controller names for spending. A fixture here.
-    spend_controller: Fixture,
+    spend_controller: OpenController,
     /// It names `spend_controller` for spending and the controller of the level below for
     /// recovery.
     controller: Live<Recoverable>,
@@ -59,13 +61,13 @@ struct Level {
 
 impl Level {
     fn open(kit: &Kit<'_>, tag: u8, below: Recovery) -> Self {
-        let spend_controller = Fixture::open(kit, tag);
+        let spend_controller = OpenController::open(kit, tag);
         let controller = open_recoverable(kit, tag, spend_controller.id, below);
         Self { spend_controller, controller }
     }
 
     /// The level with `spend` for its spend controller and its recovery controller as it is.
-    fn renamed(&self, spend: &Fixture) -> Recoverable {
+    fn renamed(&self, spend: &OpenController) -> Recoverable {
         Recoverable { spend: spend.id, ..self.controller.state }
     }
 }
@@ -86,19 +88,19 @@ struct Chained {
     second: Level,
     third: Level,
     /// The recovery controller of the last level.
-    last: Fixture,
+    last: OpenController,
     account: Live<Account>,
     coin: Coin,
 }
 
 fn chained() -> Chained {
     let kit = kit();
-    let last = Fixture::open(&kit, 0x14);
+    let last = OpenController::open(&kit, 0x14);
     chained_ending(kit, Recovery::Controller(last.id), last)
 }
 
 /// The chain with `end` in the recovery slot of the last level.
-fn chained_ending(kit: Kit<'static>, end: Recovery, last: Fixture) -> Chained {
+fn chained_ending(kit: Kit<'static>, end: Recovery, last: OpenController) -> Chained {
     let third = Level::open(&kit, 0x13, end);
     let second = Level::open(&kit, 0x12, Recovery::Controller(third.controller.id));
     let first = Level::open(&kit, 0x11, Recovery::Controller(second.controller.id));
@@ -154,7 +156,7 @@ fn through(
     caller: (Extra, TransactionOutput),
     caller_changed: bool,
     way: &[(&Level, Path)],
-    decider: &Fixture,
+    decider: &OpenController,
     fee: (Extra, TransactionOutput),
 ) -> Layout {
     let mut pairs = vec![caller];
@@ -167,7 +169,10 @@ fn through(
         };
     }
     let at = way.len() + 1;
-    pairs.push((decider.input_asked(caller_at(at - 1, changed)), decider.output(at)));
+    pairs.push((
+        Extra::controller_asked(decider, caller_at(at - 1, changed)),
+        controller_output(kit, decider, at),
+    ));
     pairs.push(fee);
     Layout::paired(pairs)
 }
@@ -184,7 +189,7 @@ impl Chained {
 
     /// [`through`] with the account as the caller, coming back naming `controller`, and a coin of
     /// the account that pays the fee and comes back at its address.
-    fn spend(&self, controller: Hash, way: &[(&Level, Path)], decider: &Fixture) -> Layout {
+    fn spend(&self, controller: Hash, way: &[(&Level, Path)], decider: &OpenController) -> Layout {
         through(
             &self.kit,
             self.account_naming(controller),
@@ -196,7 +201,7 @@ impl Chained {
     }
 
     /// [`Chained::spend`] with the account as it is.
-    fn kept(&self, way: &[(&Level, Path)], decider: &Fixture) -> Layout {
+    fn kept(&self, way: &[(&Level, Path)], decider: &OpenController) -> Layout {
         self.spend(self.account.state.controller, way, decider)
     }
 
@@ -253,7 +258,7 @@ fn the_spend_controller_of_a_lower_level_changes_nothing_above_it() {
     let scene = chained();
     let kit = &scene.kit;
     let (first, second) = (&scene.first, &scene.second);
-    let theirs = Fixture::open(kit, 0x61);
+    let theirs = OpenController::open(kit, 0x61);
     let renamed = Path::Recover(first.renamed(&theirs));
     let own = scene.account.state.controller;
     for (controller, path) in [
@@ -291,7 +296,11 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
     let scene = chained();
     let kit = &scene.kit;
     let (first, second, third) = (&scene.first, &scene.second, &scene.third);
-    let fresh = [Fixture::open(kit, 0x61), Fixture::open(kit, 0x62), Fixture::open(kit, 0x63)];
+    let fresh = [
+        OpenController::open(kit, 0x61),
+        OpenController::open(kit, 0x62),
+        OpenController::open(kit, 0x63),
+    ];
     let next = [first.renamed(&fresh[0]), second.renamed(&fresh[1]), third.renamed(&fresh[2])];
     let way = [
         (first, Path::Recover(next[0])),
@@ -319,7 +328,7 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
         first,
         second,
         third,
-        last: scene.last.successor(&tx, 4),
+        last: scene.last.successor_at(&tx, 4),
         account,
         coin: change,
     };
@@ -345,7 +354,7 @@ fn the_recovery_controller_of_the_last_level_changes_every_level_and_moves_the_a
     tx.assert_accepted(&entries);
 
     // The same controller moves the account, with every level as it is.
-    let away = Fixture::open(kit, 0x64);
+    let away = OpenController::open(kit, 0x64);
     let way = [
         (first, Chained::passing(first)),
         (second, Chained::passing(second)),
@@ -401,11 +410,11 @@ fn a_lower_level_is_repaired_without_the_account() {
     let scene = chained();
     let kit = &scene.kit;
     let (first, second, third) = (&scene.first, &scene.second, &scene.third);
-    let fresh = Fixture::open(kit, 0x61);
+    let fresh = OpenController::open(kit, 0x61);
     let next = second.renamed(&fresh);
     // A coin of whoever builds it stands at input 0. No caller holds the second level's witness to
     // a caller reference there.
-    let repair = |decider: &Fixture, lowest: Path| {
+    let repair = |decider: &OpenController, lowest: Path| {
         let way = [(second, Path::Recover(next)), (third, lowest)];
         through(kit, payer(), false, &way, decider, payer_of(0xef)).build()
     };
@@ -446,12 +455,12 @@ fn a_chain_that_ends_in_no_recovery_controller_only_spends() {
     // library the script does. Then no controller is ever asked about a change and answers: every
     // spend controller pays, and nothing replaces a name or moves the account.
     let kit = kit();
-    let unnamed = Fixture::open(&kit, 0x14);
+    let unnamed = OpenController::open(&kit, 0x14);
     let scene = chained_ending(kit, Recovery::Never, unnamed);
     let kit = &scene.kit;
     let (first, second, third) = (&scene.first, &scene.second, &scene.third);
     assert_eq!(third.controller.state.recovery_id(), Hash::default());
-    let fresh = Fixture::open(kit, 0x61);
+    let fresh = OpenController::open(kit, 0x61);
     let repair = third.controller.recovery_policy(kit, &third.renamed(&fresh));
     assert_eq!(own_refusal(repair), Error::NeverOpens);
 
@@ -509,8 +518,8 @@ fn the_controllers_stand_at_any_input_and_their_successors_at_any_output() {
             }
             2 => level_at(kit, second, Path::Spend, caller_at(place(1), false), place(2)),
             3 => (
-                second.spend_controller.input_asked(caller_at(place(2), false)),
-                second.spend_controller.output(place(3)),
+                Extra::controller_asked(&second.spend_controller, caller_at(place(2), false)),
+                controller_output(kit, &second.spend_controller, place(3)),
             ),
             _ => paying_the_fee(kit, &scene.account, &scene.coin),
         };
@@ -573,10 +582,10 @@ fn what_the_controller_costs() {
     let (through, entries) = scene.payment(Some(&scene.spender)).build();
     let through = size(&through, &entries);
     // The same payment by an account that names the fixture directly.
-    let named = Fixture::open(kit, 0x25);
+    let named = OpenController::open(kit, 0x25);
     let account = kit.open_account(0x42, named.id);
     let coin = kit.deposit(account.id, 0x52, 10 * KAS);
-    let (direct, entries) = direct_payment(&account, &named, &coin).build();
+    let (direct, entries) = direct_payment(kit, &account, &named, &coin).build();
     let direct = size(&direct, &entries);
     println!("a payment of one coin through the controller: {through:?}");
     println!("the same payment with the fixture named directly: {direct:?}");
@@ -602,7 +611,11 @@ fn what_the_controller_costs() {
     let (tx, entries) = chain.kept(&way, &third.spend_controller).build();
     let third_pays = size(&tx, &entries);
     println!("the third level's spend controller pays: {third_pays:?}");
-    let fresh = [Fixture::open(kit, 0x61), Fixture::open(kit, 0x62), Fixture::open(kit, 0x63)];
+    let fresh = [
+        OpenController::open(kit, 0x61),
+        OpenController::open(kit, 0x62),
+        OpenController::open(kit, 0x63),
+    ];
     let way = [
         (first, Path::Recover(first.renamed(&fresh[0]))),
         (second, Path::Recover(second.renamed(&fresh[1]))),

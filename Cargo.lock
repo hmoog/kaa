@@ -1741,6 +1741,7 @@ dependencies = [
  "kaa-devkit-wallet",
  "kaa-examples-policy-recovery-testing",
  "kaa-examples-sigscheme-ots-contract",
+ "kaa-examples-sigscheme-ots-testing",
  "kaa-examples-sigscheme-ots-wallet",
  "kaa-testing",
  "kaspa-addresses",
@@ -1754,7 +1755,6 @@ dependencies = [
 name = "kaa-examples-policy-recovery-testing"
 version = "0.1.0"
 dependencies = [
- "argent",
  "argent-runtime",
  "kaa-core-account",
  "kaa-devkit-argent",
@@ -1832,13 +1832,13 @@ dependencies = [
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
  "kaa-examples-policy-recovery-contract",
+ "kaa-examples-policy-recovery-testing",
  "kaa-examples-sigscheme-schnorr-testing",
  "kaa-testing",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
  "secp256k1",
- "tempfile",
 ]
 
 [[package]]
@@ -1852,6 +1852,7 @@ dependencies = [
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
  "kaa-examples-policy-recovery-contract",
+ "kaa-examples-policy-recovery-testing",
  "kaa-examples-sigscheme-schnorr-masked-testing",
  "kaa-testing",
  "kaspa-consensus-core",
@@ -1888,7 +1889,6 @@ dependencies = [
  "kaa-examples-sigscheme-schnorr-contract",
  "kaa-testing",
  "kaspa-consensus-core",
- "kaspa-txscript",
  "secp256k1",
  "tempfile",
 ]

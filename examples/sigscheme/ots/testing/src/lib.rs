@@ -181,7 +181,7 @@ impl Raw {
             TransactionOutput::with_covenant(
                 plan.signer.coin.utxo.amount,
                 plan.next_state.script_public_key(kit).unwrap(),
-                Some(CovenantBinding::new(AT_OTS as u16, plan.signer.id)),
+                Some(CovenantBinding::new(AT_CONTROLLER as u16, plan.signer.id)),
             ),
         ];
         // The outputs of the spend's own choosing, then the token outputs.
@@ -239,7 +239,7 @@ impl Raw {
     /// The engine's signing hash of the controller's input: the `m` an owner signs for exactly this
     /// layout.
     pub fn sighash(&self) -> Word {
-        self.unsigned().signing_hash(&self.entries(), AT_OTS).unwrap()
+        self.unsigned().signing_hash(&self.entries(), AT_CONTROLLER).unwrap()
     }
 
     /// Build the transaction with `signature` in the controller's witness, whatever it was made
@@ -432,11 +432,3 @@ pub fn token_outputs(
         })
         .collect()
 }
-
-/// Where the account stands in a spend of an account that names the controller directly, as an
-/// input and as an output.
-pub const AT_ACCOUNT: usize = 0;
-/// Where the controller stands in such a spend, as an input and as an output.
-pub const AT_OTS: usize = 1;
-/// The first input and the first output after those two.
-pub const FIRST_FREE: usize = 2;

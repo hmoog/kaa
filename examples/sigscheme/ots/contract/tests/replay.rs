@@ -53,16 +53,16 @@ fn a_signature_is_useless_after_the_public_key_moves() {
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &again);
-    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
+    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_CONTROLLER);
 
     // The old witness with the public key it actually signed for the successor. The controller
     // holds that public key now: the public key of the next key, under which the old signature does
     // not verify.
     let mut stale = replay.clone();
     stale.next_public_key = chain.after(0);
-    stale.outputs[AT_OTS].script_public_key =
+    stale.outputs[AT_CONTROLLER].script_public_key =
         Ots { public_key: chain.after(0) }.script_public_key(&kit).unwrap();
-    stale.build(&kit, &signature).assert_rejected(&stale.entries(), AT_OTS);
+    stale.build(&kit, &signature).assert_rejected(&stale.entries(), AT_CONTROLLER);
 
     // The next key does sign it.
     (replay.owner_signed(&kit, chain.key(1))).assert_accepted(&replay.entries());
@@ -100,7 +100,7 @@ fn a_signature_cannot_be_used_on_another_controller_with_the_same_public_key() {
         vec![pay(10 * KAS - FEE)],
     );
     let replay = Raw::honest(&kit, &other);
-    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
+    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_CONTROLLER);
     // The key fits that public key too, so only the journal keeps it from signing for both. Raw, in
     // a test, it does.
     (replay.owner_signed(&kit, chain.key(0))).assert_accepted(&replay.entries());
@@ -129,15 +129,16 @@ fn the_controller_id_alone_separates_otherwise_identical_transactions() {
     let mut twin = raw.clone();
     twin.signer = Live { id: twin_id, ..raw.signer.clone() };
     twin.signer.coin.utxo.covenant_id = Some(twin_id);
-    twin.outputs[AT_OTS].covenant = Some(CovenantBinding::new(AT_OTS as u16, twin_id));
+    twin.outputs[AT_CONTROLLER].covenant =
+        Some(CovenantBinding::new(AT_CONTROLLER as u16, twin_id));
     assert_eq!(outpoints(&twin), outpoints(&raw));
     assert_ne!(twin.sighash(), raw.sighash());
 
-    twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_OTS);
+    twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_CONTROLLER);
     // The twin's key holder could sign it: the controller has no objection of its own. The account
     // has one. It still names the real controller, and no input carries that ID.
     let tx = twin.owner_signed(&kit, chain.key(0));
-    tx.run(&twin.entries(), AT_OTS).unwrap();
+    tx.run(&twin.entries(), AT_CONTROLLER).unwrap();
     tx.assert_rejected(&twin.entries(), AT_ACCOUNT);
 }
 
@@ -180,12 +181,12 @@ fn a_signature_cannot_be_used_for_another_account_that_names_the_same_controller
     assert_ne!(replay.sighash(), raw.sighash());
     let (first_inputs, second_inputs) = (outpoints(&raw), outpoints(&replay));
     assert_ne!(second_inputs[AT_ACCOUNT], first_inputs[AT_ACCOUNT]);
-    assert_eq!(second_inputs[AT_OTS], first_inputs[AT_OTS]);
+    assert_eq!(second_inputs[AT_CONTROLLER], first_inputs[AT_CONTROLLER]);
     let tx = replay.build(&kit, &signature);
     // The second account finds the controller it names, with the reference to that account. The
     // controller does not see what it signed.
     tx.run(&replay.entries(), AT_ACCOUNT).unwrap();
-    tx.assert_rejected(&replay.entries(), AT_OTS);
+    tx.assert_rejected(&replay.entries(), AT_CONTROLLER);
     // The owner could sign it. The layout itself is fine.
     (replay.owner_signed(&kit, chain.key(0))).assert_accepted(&replay.entries());
 }
@@ -216,7 +217,7 @@ fn the_account_id_alone_separates_otherwise_identical_transactions() {
     assert_ne!(twin.sighash(), raw.sighash());
     assert_eq!(outpoints(&twin), outpoints(&raw));
 
-    twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_OTS);
+    twin.build(&kit, &signature).assert_rejected(&twin.entries(), AT_CONTROLLER);
     // The twin's own key holder could sign it. The layout itself is fine.
     (twin.owner_signed(&kit, chain.key(0))).assert_accepted(&twin.entries());
 }
@@ -278,7 +279,7 @@ fn a_signature_names_the_outputs_it_spends_and_not_only_the_public_key() {
     assert_eq!((replay.signer.id, replay.signer.state), (raw.signer.id, raw.signer.state));
     assert_eq!((replay.account.id, replay.next_public_key), (raw.account.id, raw.next_public_key));
     assert_ne!(replay.sighash(), raw.sighash());
-    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_OTS);
+    replay.build(&kit, &signature).assert_rejected(&replay.entries(), AT_CONTROLLER);
 }
 
 #[test]
@@ -302,7 +303,7 @@ fn the_library_refuses_a_public_key_that_stays_and_the_script_does_not() {
     // key signed the transaction, and it has no rule about the next public key.
     let mut stay = honest.clone();
     stay.next_public_key = chain.head();
-    stay.outputs[AT_OTS].script_public_key = signer.coin.utxo.script_public_key.clone();
+    stay.outputs[AT_CONTROLLER].script_public_key = signer.coin.utxo.script_public_key.clone();
     (stay.owner_signed(&kit, chain.key(0))).assert_accepted(&stay.entries());
 
     // The library refuses that before a key is used, and a zero public key as well, which no key
@@ -352,10 +353,10 @@ fn a_key_installs_the_public_key_it_signs_and_no_other() {
     // such successor, and a successor that holds another public key is another transaction.
     let mut stolen = raw.clone();
     stolen.next_public_key = other.head();
-    stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
-    stolen.outputs[AT_OTS].script_public_key =
+    stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_CONTROLLER);
+    stolen.outputs[AT_CONTROLLER].script_public_key =
         Ots { public_key: other.head() }.script_public_key(&kit).unwrap();
-    stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_OTS);
+    stolen.build(&kit, &signature).assert_rejected(&stolen.entries(), AT_CONTROLLER);
 }
 
 #[test]
@@ -381,7 +382,7 @@ fn the_script_fixes_no_order_of_keys() {
     for public_key in [fresh.head(), chain.after(1)] {
         let mut jump = honest.clone();
         jump.next_public_key = public_key;
-        jump.outputs[AT_OTS].script_public_key =
+        jump.outputs[AT_CONTROLLER].script_public_key =
             Ots { public_key }.script_public_key(&kit).unwrap();
         (jump.owner_signed(&kit, chain.key(0))).assert_accepted(&jump.entries());
     }
@@ -403,14 +404,14 @@ fn keys_sign_in_chain_order() {
 
     // The second key while the first public key is live: installing the public key the first key
     // would, or the one it would install in its own turn.
-    (honest.owner_signed(&kit, chain.key(1))).assert_rejected(&honest.entries(), AT_OTS);
+    (honest.owner_signed(&kit, chain.key(1))).assert_rejected(&honest.entries(), AT_CONTROLLER);
     let mut ahead = honest.clone();
     ahead.next_public_key = chain.after(1);
-    ahead.outputs[AT_OTS].script_public_key =
+    ahead.outputs[AT_CONTROLLER].script_public_key =
         Ots { public_key: chain.after(1) }.script_public_key(&kit).unwrap();
-    (ahead.owner_signed(&kit, chain.key(1))).assert_rejected(&ahead.entries(), AT_OTS);
+    (ahead.owner_signed(&kit, chain.key(1))).assert_rejected(&ahead.entries(), AT_CONTROLLER);
     // The last key likewise.
-    (honest.owner_signed(&kit, chain.key(2))).assert_rejected(&honest.entries(), AT_OTS);
+    (honest.owner_signed(&kit, chain.key(2))).assert_rejected(&honest.entries(), AT_CONTROLLER);
 
     // The first key signs, and the controller moves to the next key.
     let tx = honest.owner_signed(&kit, chain.key(0));
@@ -427,7 +428,7 @@ fn keys_sign_in_chain_order() {
         vec![pay(5 * KAS - FEE)],
     );
     let raw = Raw::honest(&kit, &again);
-    (raw.owner_signed(&kit, chain.key(0))).assert_rejected(&raw.entries(), AT_OTS);
+    (raw.owner_signed(&kit, chain.key(0))).assert_rejected(&raw.entries(), AT_CONTROLLER);
     (raw.owner_signed(&kit, chain.key(1))).assert_accepted(&raw.entries());
 }
 
