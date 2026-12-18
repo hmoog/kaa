@@ -1,6 +1,7 @@
 //! An input of a transaction built by hand, and the transaction built from such inputs.
 
-use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
+use argent_runtime::covenant_engine_flags;
+use kaa_core_account::{Account, AccountOperation, Address, CallerRef, RedeemScript};
 use kaa_devkit_wallet::{AddressExt, Coin, Live};
 use kaspa_consensus_core::{
     Hash,
@@ -8,6 +9,7 @@ use kaspa_consensus_core::{
     subnets::SUBNETWORK_ID_NATIVE,
     tx::{ScriptPublicKey, Transaction, TransactionInput, TransactionOutput, UtxoEntry},
 };
+use kaspa_txscript::pay_to_script_hash_signature_script_with_flags;
 
 use crate::{ScriptPublicKeyTestExt, TransactionTestExt, open::OpenController};
 
@@ -25,6 +27,18 @@ impl Extra {
     pub fn account(account: &Live<Account>, operation: AccountOperation) -> Self {
         Self {
             signature_script: account.state.signature_script(operation).to_vec(),
+            coin: account.coin.clone(),
+        }
+    }
+
+    /// `account` with `pushes` for a witness, whatever they are: for a witness its library would
+    /// not write.
+    pub fn account_pushing(account: &Live<Account>, pushes: Vec<u8>) -> Self {
+        let redeem = account.state.redeem_script().to_vec();
+        let flags = covenant_engine_flags();
+        Self {
+            signature_script: pay_to_script_hash_signature_script_with_flags(redeem, pushes, flags)
+                .unwrap(),
             coin: account.coin.clone(),
         }
     }

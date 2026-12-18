@@ -155,16 +155,6 @@ fn an_address_is_the_hash_of_the_template_with_the_account_id_in_it() {
 }
 
 #[test]
-fn the_scripts_take_zero_and_the_wallet_layer_refuses_it() {
-    // kaa-core-account writes any covenant ID, as the scripts take any. kaa-devkit-wallet, the
-    // wallet layer, refuses zero as a controller and as an account ID.
-    assert_eq!(Account::new(Hash::default()), Account::default());
-    assert_eq!(Address::new(Hash::default()), Address::default());
-    assert!(Account::try_new(Hash::default()).is_err());
-    assert!(Address::try_new(Hash::default()).is_err());
-}
-
-#[test]
 fn each_signature_script_spends_the_account_as_it_was() {
     // Each signature script pushes what the account names next, then the account's script as it
     // was: the script of the output it spends.

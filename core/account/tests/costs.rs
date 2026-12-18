@@ -4,11 +4,8 @@
 //! nothing about a real account. The account's and the address's own numbers do: they are the same
 //! under every controller.
 
-mod common;
-
-use common::*;
 use kaa_core_account::AccountOperation::Keep;
-use kaa_testing::Measurement;
+use kaa_testing::{open::*, *};
 
 #[test]
 fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_controller() {
