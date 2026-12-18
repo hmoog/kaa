@@ -196,6 +196,6 @@ pub const AT_CHANGE: usize = FIRST_FREE + 1;
 
 /// The Argent sources of the SLH-DSA sigscheme.
 pub const CONTRACTS: Contracts = Contracts {
-    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/contracts"),
+    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract"),
     sources: &["sigscheme.ag"],
 };

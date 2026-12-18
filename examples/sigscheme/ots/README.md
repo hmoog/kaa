@@ -179,8 +179,8 @@ the contract.
 
 | Path | What it holds |
 | --- | --- |
-| [`contract/contracts/sigscheme.ag`](contract/contracts/sigscheme.ag) | The script: the actor `SigScheme` and its one entry, `authorize`. |
-| [`contract/contracts/generated/`](contract/contracts/generated) | What the pinned compiler produces, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots-contract --test generated` rewrites both. |
+| [`contract/sigscheme.ag`](contract/sigscheme.ag) | The script: the actor `SigScheme` and its one entry, `authorize`. |
+| [`contract/generated/`](contract/generated) | What the pinned compiler produces, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots-contract --test generated` rewrites both. |
 | [`contract/src/ots.rs`](contract/src/ots.rs) | `Ots`: what the sigscheme holds and what it adds to the devkit's `Spend`. |
 | [`contract/src/signature.rs`](contract/src/signature.rs) | `Signature`: the one-time signature in the format `OpWotsC` verifies, and the check of one. |
 | [`contract/src/signer.rs`](contract/src/signer.rs), [`contract/src/signing_request.rs`](contract/src/signing_request.rs) | `Signer`, what holds the keys and signs, and `SigningRequest`: the hash a key signs for a spend, and which key signs it. |

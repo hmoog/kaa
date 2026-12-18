@@ -51,7 +51,7 @@ impl Controller for SchnorrMasked {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_schnorr_masked_contract::SigScheme";
-    const ARTIFACT: &'static str = include_str!("../contracts/generated/artifact.json");
+    const ARTIFACT: &'static str = include_str!("../generated/artifact.json");
 }
 
 impl SigScheme for SchnorrMasked {
@@ -92,7 +92,7 @@ impl SigScheme for SchnorrMasked {
 }
 
 // A format that changes gets a new byte, and a byte that is retired is never used again. A script
-// computes the commitment too, with the same byte: in `key_commitment` of contracts/commitment.ag,
-// and written out in contracts/sigscheme.ag, this crate's own script.
+// computes the commitment too, with the same byte: in `key_commitment` of commitment.ag, and
+// written out in sigscheme.ag, this crate's own script.
 /// The tag of the commitment to a key, the one tag of this crate: one byte.
 const KEY: u8 = 0x01;

@@ -51,8 +51,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     assert_eq!(SchnorrMasked::of_key(&key.keypair()), state);
 }
 
-/// The fixture that runs `key_commitment` of `contracts/commitment.ag`:
-/// `tests/contracts/key_commitment.ag`.
+/// The fixture that runs `key_commitment` of `commitment.ag`: `tests/contracts/key_commitment.ag`.
 fn key_commitment_fixture() -> &'static Artifact {
     static BUILT: OnceLock<Artifact> = OnceLock::new();
     BUILT.get_or_init(|| {
@@ -63,8 +62,8 @@ fn key_commitment_fixture() -> &'static Artifact {
     })
 }
 
-/// Whether `key_commitment` of `contracts/commitment.ag` gives `expected` for `key`: the fixture is
-/// opened and spent through its one entry.
+/// Whether `key_commitment` of `commitment.ag` gives `expected` for `key`: the fixture is opened
+/// and spent through its one entry.
 fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
     const ACTOR: &str = "kaa_commitment_fixture::Commitment";
     let unused = || state! { unused: [0u8; 32] };
@@ -91,11 +90,11 @@ fn key_commitment_is(kit: &Kit<'_>, key: &Word, expected: &Word) -> bool {
 
 #[test]
 fn the_script_and_key_commitment_make_the_commitment_the_library_makes() {
-    // Shows: the script's own expression for the commitment, and `key_commitment` of
-    // contracts/commitment.ag, which other crates import, give the bytes of the library's
-    // `commitment`. Each controller here holds the library's commitment of its key, and the
-    // script's first rule compares its own commitment of the revealed key with it. Each payment
-    // passes in the script engine. A key that is not the one the commitment was made of is refused
+    // Shows: the script's own expression for the commitment, and `key_commitment` of commitment.ag,
+    // which other crates import, give the bytes of the library's `commitment`. Each controller here
+    // holds the library's commitment of its key, and the script's first rule compares its own
+    // commitment of the revealed key with it. Each payment passes in the script engine. A key that
+    // is not the one the commitment was made of is refused
     // (`a_key_that_does_not_match_the_commitment_is_refused`). A fixture runs `key_commitment` on
     // the same keys against the same bytes, and refuses any other bytes.
     let kit = Kit::new(&[scripts(), key_commitment_fixture()]).unwrap();

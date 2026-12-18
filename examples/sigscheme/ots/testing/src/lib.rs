@@ -435,6 +435,6 @@ pub fn token_outputs(
 
 /// The Argent sources of the one-time-signature sigscheme.
 pub const CONTRACTS: Contracts = Contracts {
-    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/contracts"),
+    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract"),
     sources: &["sigscheme.ag"],
 };

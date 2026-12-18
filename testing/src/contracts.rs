@@ -11,7 +11,7 @@ use argent_runtime::Artifact;
 /// first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Contracts {
-    /// The folder of the sources, the crate's `contracts/`, as an absolute path.
+    /// The folder of the sources, as an absolute path.
     pub folder: &'static str,
     /// Every source, relative to [`Contracts::folder`]: the app first.
     pub sources: &'static [&'static str],

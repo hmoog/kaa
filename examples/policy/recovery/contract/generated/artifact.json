@@ -7,9 +7,9 @@
   },
   "app": "KaaExamplesPolicyRecoveryContract",
   "dependencies": {},
-  "root": "contracts/policy.ag",
+  "root": "policy.ag",
   "modules": [
-    "contracts/policy.ag"
+    "policy.ag"
   ],
   "argent": {
     "template_plan": {

@@ -1,10 +1,9 @@
 //! The checked-in Silverscript and the artifact the crate ships are what the pinned compiler
 //! produces, and the crate holds the script its documents say it does.
 //!
-//! `contracts/generated/` holds what the compiler makes of `contracts/policy.ag`: the Silverscript,
-//! so that a reader can see what is deployed without a build, and the artifact, which the crate
-//! ships. These tests keep both current, count what is in the app and pin the size of the compiled
-//! script.
+//! `generated/` holds what the compiler makes of `policy.ag`: the Silverscript, so that a reader
+//! can see what is deployed without a build, and the artifact, which the crate ships. These tests
+//! keep both current, count what is in the app and pin the size of the compiled script.
 //!
 //! No transaction runs in this file and it needs no fixture. It compares files, sizes and sources.
 //! The other test files run transactions in Rusty Kaspa's script engine with covenant rules on,
@@ -24,7 +23,7 @@ fn root() -> &'static Path {
 }
 
 fn read(name: &str) -> String {
-    fs::read_to_string(root().join("contracts").join(name)).unwrap()
+    fs::read_to_string(root().join(name)).unwrap()
 }
 
 /// The shipped script.
@@ -33,12 +32,12 @@ fn built() -> &'static Artifact {
     SHIPPED.get_or_init(|| Recoverable::artifact().unwrap())
 }
 
-/// Set `KAA_UPDATE_GENERATED=1` to rewrite `contracts/generated/` instead of comparing against it.
+/// Set `KAA_UPDATE_GENERATED=1` to rewrite `generated/` instead of comparing against it.
 #[test]
 fn the_generated_files_are_current() {
-    // Shows: `contracts/generated/` holds what the compiler writes for the source as it is, and
-    // nothing else: `Policy.sil` byte for byte, and `artifact.json`, which the crate ships, the
-    // same in everything but the path of the source.
+    // Shows: `generated/` holds what the compiler writes for the source as it is, and nothing else:
+    // `Policy.sil` byte for byte, and `artifact.json`, which the crate ships, the same in
+    // everything but the path of the source.
     assert_generated_current(&CONTRACTS, &["Policy.sil"]);
 }
 
@@ -115,7 +114,7 @@ fn each_app_holds_one_actor_with_the_expected_entries() {
     assert_eq!(source.matches("OpCovInputIdx(").count(), 2);
 
     // Every source the tests compile exists, and every source is compiled.
-    let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
+    let mut on_disk: Vec<String> = fs::read_dir(root())
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .filter(|name| name.ends_with(".ag"))

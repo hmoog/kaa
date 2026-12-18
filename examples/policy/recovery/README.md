@@ -246,8 +246,8 @@ holds a secret.
 
 | Path | What it holds |
 | --- | --- |
-| [`contract/contracts/policy.ag`](contract/contracts/policy.ag) | The script. |
-| [`contract/contracts/generated/`](contract/contracts/generated/) | What the pinned Argent compiler writes for it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery-contract --test generated` rewrites both. |
+| [`contract/policy.ag`](contract/policy.ag) | The script. |
+| [`contract/generated/`](contract/generated/) | What the pinned Argent compiler writes for it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-policy-recovery-contract --test generated` rewrites both. |
 | [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
 | [`contract/src/recoverable.rs`](contract/src/recoverable.rs) | `Recoverable`. |
 | [`contract/src/recoverable_ext.rs`](contract/src/recoverable_ext.rs) | `RecoverableExt`. |

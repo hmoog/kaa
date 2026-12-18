@@ -303,6 +303,6 @@ pub const AT_NAMED: usize = 2;
 
 /// The Argent sources of the recovery policy.
 pub const CONTRACTS: Contracts = Contracts {
-    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract/contracts"),
+    folder: concat!(env!("CARGO_MANIFEST_DIR"), "/../contract"),
     sources: &["policy.ag"],
 };

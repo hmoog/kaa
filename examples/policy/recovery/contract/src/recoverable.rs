@@ -109,5 +109,5 @@ impl Controller for Recoverable {
     }
 
     const ACTOR: &'static str = "kaa_examples_policy_recovery_contract::Policy";
-    const ARTIFACT: &'static str = include_str!("../contracts/generated/artifact.json");
+    const ARTIFACT: &'static str = include_str!("../generated/artifact.json");
 }

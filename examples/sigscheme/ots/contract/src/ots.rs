@@ -35,7 +35,7 @@ impl Controller for Ots {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_ots_contract::SigScheme";
-    const ARTIFACT: &'static str = include_str!("../contracts/generated/artifact.json");
+    const ARTIFACT: &'static str = include_str!("../generated/artifact.json");
 }
 
 impl SigScheme for Ots {

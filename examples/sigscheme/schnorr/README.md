@@ -166,8 +166,8 @@ The example is two crates. Keys come from the caller, as key pairs of
 
 | Path | What it holds |
 | --- | --- |
-| [`contract/contracts/sigscheme.ag`](contract/contracts/sigscheme.ag) | The script, in Argent. |
-| [`contract/contracts/generated/`](contract/contracts/generated/SigScheme.sil) | What the pinned compiler makes of it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-contract --test generated` rewrites both. |
+| [`contract/sigscheme.ag`](contract/sigscheme.ag) | The script, in Argent. |
+| [`contract/generated/`](contract/generated/SigScheme.sil) | What the pinned compiler makes of it, checked in: the Silverscript, and `artifact.json`, the compiled app the crate ships. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-schnorr-contract --test generated` rewrites both. |
 | [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
 | [`contract/src/schnorr.rs`](contract/src/schnorr.rs) | `Schnorr`: what the sigscheme holds, and what it adds to the devkit's `Spend`: its signature, its witness and its check of a key. |
 | [`contract/tests/spend.rs`](contract/tests/spend.rs) | Opening, a payment, the witness and the library's checks. |
