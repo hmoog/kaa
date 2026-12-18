@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1f2933">
   <title id="t">What one spend of the one-time-signature sigscheme checks</title>
-  <desc id="d">Three checks in order. First, m is this transaction: the script takes m from the engine, which gives it the signing hash of this input for the hash type that covers every input and every output. A witness holds no hash. Second, the key the guard commits to signed m: the witness gives a one-time public key and a signature, the script engine verifies the signature over m under that key, and the key with the next guard must give the guard. Third, the sigscheme comes back holding the next guard.</desc>
+  <desc id="d">Three checks in order. First, m is this transaction: the script takes m from the engine, which gives it the signing hash of this input for the hash type that covers every input and every output. A witness holds no hash. Second, the key whose public key the sigscheme holds signed m: the witness gives a signature, and the script engine verifies it over m under that public key. Third, the sigscheme comes back holding the next public key, which the witness names.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cd4"/></marker>
@@ -22,23 +22,23 @@
   <text x="480.0" y="93.0" font-size="12" text-anchor="middle" fill="#52606d">the script takes it from the engine</text>
   <text x="50" y="152" font-size="13" fill="#52606d">The script asks for the hash type that covers every input and every output. A witness holds no hash.</text>
 
-  <!-- 2. the key the guard commits to signed m -->
+  <!-- 2. the key of the public key signed m -->
   <rect x="30" y="178" width="900" height="124" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
   <circle cx="57" cy="203.5" r="11" fill="#1f2933"/>
   <text x="57" y="208.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">2</text>
-  <text x="78" y="208" font-size="13" font-weight="600">The key the guard commits to signed m</text>
+  <text x="78" y="208" font-size="13" font-weight="600">The key whose public key the sigscheme holds signed m</text>
   <rect x="50" y="222" width="250" height="68" rx="8" fill="#ffffff" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="64" y="243.5" font-size="15" font-weight="600">m</text>
   <text x="64" y="261.5" font-size="13">the transaction,</text>
   <text x="64" y="279.5" font-size="13">taken in 1</text>
   <rect x="355" y="222" width="250" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
   <text x="369" y="243.5" font-size="15" font-weight="600">One-time signature</text>
-  <text x="369" y="261.5" font-size="13">the engine verifies it over m,</text>
-  <text x="369" y="279.5" font-size="13">under the witness's public key</text>
+  <text x="369" y="261.5" font-size="13">from the witness,</text>
+  <text x="369" y="279.5" font-size="13">1,728 bytes</text>
   <rect x="660" y="222" width="250" height="68" rx="8" fill="#e6f4f5" stroke="#1d7f86" stroke-width="1.5"/>
-  <text x="674" y="243.5" font-size="15" font-weight="600">Guard</text>
-  <text x="674" y="261.5" font-size="13">the public key and the next</text>
-  <text x="674" y="279.5" font-size="13">guard must give the guard</text>
+  <text x="674" y="243.5" font-size="15" font-weight="600">Public key</text>
+  <text x="674" y="261.5" font-size="13">the engine verifies the</text>
+  <text x="674" y="279.5" font-size="13">signature over m under it</text>
   <path d="M302,256 L353,256" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
   <path d="M607,256 L658,256" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#arrow)"/>
 
@@ -46,5 +46,5 @@
   <rect x="30" y="318" width="900" height="44" rx="10" fill="#fbfbfc" stroke="#cbd2d9" stroke-width="1.5"/>
   <circle cx="57" cy="340.5" r="11" fill="#1f2933"/>
   <text x="57" y="345.0" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">3</text>
-  <text x="78" y="345" font-size="13" font-weight="600">The sigscheme comes back holding the next guard: the one output bound to its input.</text>
+  <text x="78" y="345" font-size="13" font-weight="600">The sigscheme comes back holding the next public key: the one output bound to its input.</text>
 </svg>

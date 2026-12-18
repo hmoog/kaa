@@ -1,49 +1,52 @@
 # kaa-examples-sigscheme-ots
 
 The one-time-signature sigscheme is an example
-[sigscheme](../../../README.md#two-kinds-of-controller) whose key is a chain
-of hash-based one-time keys: every spend is signed by the next key of the
-chain, over the whole transaction, and installs the key after it. The
-signature is WOTS+C, and the script engine verifies it. The
-sigscheme keeps its covenant ID, so the account that names it sees no
-change ([keys change, the account stays](../../../README.md#keys-change-the-account-stays)).
+[sigscheme](../../../README.md#two-kinds-of-controller) whose key is a
+hash-based one-time key: every spend is signed by the key the sigscheme
+holds the public key of, over the whole transaction, and installs the
+key that signs next. The signature is WOTS+C, and the script engine
+verifies it. The sigscheme keeps its covenant ID, so the account that
+names it sees no change
+([keys change, the account stays](../../../README.md#keys-change-the-account-stays)).
 
 ## How it works
 
-### The key chain
+### The public key
 
-The sigscheme's state is one 32-byte **guard**. A guard commits to one
-one-time key and to the guard that follows it. A wallet builds the
-chain once, from its last key backwards, and opens the sigscheme holding
-the first guard.
+The sigscheme's state is one 32-byte public key: that of the one-time
+key that signs next. A spend is signed by that key and names the public
+key of the key after it, which the sigscheme holds afterwards. So each
+spend moves the sigscheme one key on.
 
-![The key chain: three guards, each committing to a one-time key and to the next guard, and what each spend does](docs/images/chain.svg)
+![Three public keys in a row, each of a one-time key and each installed by the spend before it, and what each spend does](docs/images/chain.svg)
 
-Each spend moves the sigscheme one guard on. The last key installs the
-first guard of a fresh chain, its **head**, which renews the keys behind
-the same sigscheme.
+Which key comes next is what the signing key signs: the script has no
+rule about it. A wallet makes its keys in advance and keeps to their
+order, its **key chain**. The [signing journal](docs/wallet.md) signs
+for no other public key than the chain's next. The last key of a chain
+installs the first public key of a fresh one, its **head**, which renews
+the keys behind the same sigscheme.
 
 ### What a key signs
 
 A key signs 32 bytes: `m`, the script engine's own signing hash of the
 sigscheme's input. That hash covers every input by its outpoint, the
 script the sigscheme's own input spends and every output of the
-transaction. So it fixes the sigscheme, the guard it holds, the guard
+transaction. So it fixes the sigscheme, the public key it holds, the one
 it holds afterwards, the account and every coin at once
 ([what the key signs](docs/protocol.md#what-the-key-signs)). The script
 takes it from the engine with `OpSigHash`, so a witness carries no hash.
 
-The signature over `m` is WOTS+C, a hash-based one-time
-signature of 1,728 bytes. The witness carries it beside the one-time
-public key, the engine verifies it with `OpWotsC`, and the script checks
-that the guard commits to that key
+The signature over `m` is WOTS+C, a hash-based one-time signature of
+1,728 bytes. The witness carries it, and the engine verifies it with
+`OpWotsC` under the public key the sigscheme holds
 ([the one-time signature](docs/protocol.md#the-one-time-signature)).
 
 `OpSigHash` and `OpWotsC` are opcodes of Rusty Kaspa's branch `pq`. No
 release of Kaspa holds them, and only testnet 14 activates them
 ([building](../../../docs/building.md#pinned-versions)).
 
-![What one spend checks: m is the transaction, the one-time signature over m, which the engine verifies under the key the guard commits to, and the successor](docs/images/signature.svg)
+![What one spend checks: m is the transaction, the one-time signature over m, which the engine verifies under the sigscheme's public key, and the successor](docs/images/signature.svg)
 
 So one signature covers the whole transaction, as
 [the controller decides](../../../README.md#the-controller-decides)
@@ -54,12 +57,13 @@ token output is an output, signed with its covenant binding.
 
 ### A key signs once
 
-The guard moves with every spend, so a key opens the sigscheme once. But
-nothing on chain stops a key from signing two different transactions
-before either confirms, and two signatures under one one-time key can
-reveal enough to forge a third. The [signing journal](docs/wallet.md)
-prevents that: it binds each key to one message on disk before the
-signature leaves it.
+A wallet moves the sigscheme to a new key with every spend, so a key
+opens it once. Nothing on chain holds a key to that: the script takes a second
+signature of the same key, over another transaction before the first
+confirms or over one that installs the same public key again. And two
+signatures under one one-time key can reveal enough to forge a third.
+The [signing journal](docs/wallet.md) prevents that: it binds each key
+to one message on disk before the signature leaves it.
 
 ## Using it
 
@@ -68,20 +72,20 @@ The library adds this sigscheme to `Spend` of
 
 | Item | What it is |
 | --- | --- |
-| `Ots` | What the sigscheme holds: its guard. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). It is a `SigScheme` too, and its key is the `Wallet`. |
+| `Ots` | What the sigscheme holds: its public key. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::CONTRACTS` compiles the script into the app a kit is built over (`Contracts` of kaa-devkit-argent). It is a `SigScheme` too, and its key is the `Wallet`. |
 | `Wallet` | The signing journal of one key chain: what a spend of this sigscheme signs with, through `Wallet::sign_message`. |
 | `Error`, `Result` | Why the crate refuses a state, a spend or a journal, one variant for each reason, and the result of the journal's functions. What the kit refuses while the journal builds a transaction is `Error::Devkit`. A refusal of this crate that passes through the kit comes back as itself: `Error::from` takes it out of a `kaa_devkit_argent::Error`. |
 
 A wallet follows this flow:
 
 1. **Open.** `Wallet::create` makes a journal, and `Wallet::head` is the
-   first guard of its key chain. `Ots::genesis` opens a sigscheme holding
-   that guard, and `Ots::verify_genesis` checks the opening.
+   first public key of its key chain. `Ots::genesis` opens a sigscheme holding
+   that public key, and `Ots::verify_genesis` checks the opening.
    `Kit::account_genesis` opens the account that names the sigscheme, and
    `AccountExt::verify_genesis` checks it. The address follows from the
    account ID.
 2. **Pay.** `Wallet::next` gives what the sigscheme holds after the
-   payment: the next guard of the chain. The payment is a `Spend`, laid into an Argent
+   payment: the next public key of the chain. The payment is a `Spend`, laid into an Argent
    `TxContext` with the journal as its key (`TxContextExt::spend`), and
    the payees are added to that context. `Wallet::authorize` builds the transaction, in
    which the spend checks it and the key signs, runs the whole
@@ -97,7 +101,7 @@ A wallet follows this flow:
    ```
 
 3. **Renew the keys.** The last key installs the head of a fresh
-   journal's chain: `wallet.previous(guard, Some(fresh.head()))`.
+   journal's chain: `wallet.next_public_key(public_key, Some(fresh.head()))`.
 4. **Change the controller.** `Spend::change_controller` points the account
    at another controller, such as a
    [recovery policy](../../policy/recovery/README.md). The account ID, the
@@ -119,13 +123,13 @@ prints it.
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 203 bytes |
-| Witness of the sigscheme's input | 2,010 bytes |
-| Script units of the sigscheme | 117,767 |
-| Transaction | 2,704 bytes |
-| Compute / transient / storage mass | 5,274 / 10,816 / 2,631 |
-| Relay fee floor | 540,800 sompi |
-| Transactions per block, by mass alone | 92 |
+| Script of the sigscheme | 141 bytes |
+| Witness of the sigscheme's input | 1,915 bytes |
+| Script units of the sigscheme | 116,746 |
+| Transaction | 2,609 bytes |
+| Compute / transient / storage mass | 5,179 / 10,436 / 2,631 |
+| Relay fee floor | 521,800 sompi |
+| Transactions per block, by mass alone | 95 |
 
 [kaa-core-account](../../../core/account/README.md#what-it-costs) says what script
 units are. [Costs](docs/costs.md) has more coins, more payees, tokens,
@@ -163,7 +167,7 @@ assumed and what is not verified.
 | --- | --- |
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script: the actor `SigScheme` and its one entry, `authorize`. |
 | [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots --test generated` rewrites it. |
-| [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature in the format `OpWotsC` verifies: the tags, and the signing key and the signature, one file each. |
+| [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature in the format `OpWotsC` verifies: the signing key and the signature, one file each. |
 | [`src/spend_message.rs`](src/spend_message.rs) | `SpendMessage`: the hash a key signs for a spend, and which key signs it. |
 | [`src/ots.rs`](src/ots.rs) | `Ots`: what the sigscheme holds and what it adds to the devkit's `Spend`. |
 | [`src/wallet.rs`](src/wallet.rs), [`src/wallet/`](src/wallet) | `Wallet`, the signing journal. |
@@ -171,16 +175,15 @@ assumed and what is not verified.
 | [`examples/`](examples) | `demo`, the walkthrough, and `bench`, which prints the tables of [costs](docs/costs.md). |
 | [`tests/spend.rs`](tests/spend.rs) | The life of an account: open, receive, pay, renew the keys, change the controller. |
 | [`tests/adversarial.rs`](tests/adversarial.rs) | A signed spend, changed after signing, and signatures that do not take its place. |
-| [`tests/replay.rs`](tests/replay.rs) | One signature for one transaction, one account and one guard, and keys in chain order. |
+| [`tests/replay.rs`](tests/replay.rs) | One signature for one transaction, one account and one public key, and which public key a key may install. |
 | [`tests/layouts.rs`](tests/layouts.rs) | Where the account and its controller stand. |
 | [`tests/path.rs`](tests/path.rs) | The sigscheme behind policies it does not know. |
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/bounds.rs`](tests/bounds.rs) | Large spends, with no bound on inputs or outputs. |
-| [`tests/tags.rs`](tests/tags.rs) | The tags in Rust and in the script. |
 | [`tests/wallet_journal.rs`](tests/wallet_journal.rs) | The signing journal. |
 | [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and the opcodes the compiler emits. |
 | [`tests/common/`](tests/common/mod.rs), [`tests/contracts/`](tests/contracts) | The fixtures, among them `pass.ag`, a policy that names one output and has no rule about the account. Never name it in a real account. |
-| [`docs/protocol.md`](docs/protocol.md) | The one-time signature, the key chain, the witness, and what the key signs: the engine's signing hash. |
+| [`docs/protocol.md`](docs/protocol.md) | The one-time signature, the public key, the witness, and what the key signs: the engine's signing hash. |
 | [`docs/wallet.md`](docs/wallet.md) | The signing journal. |
 | [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |
 | [`docs/costs.md`](docs/costs.md) | Sizes and masses, beside kaspa-ots-chain's. |

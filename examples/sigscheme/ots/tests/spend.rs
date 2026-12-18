@@ -35,9 +35,9 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     );
     let m = plan.message(&kit).unwrap().sighash;
     let signature = chain.key(0).sign(&m);
-    // The library's own verifier takes the signature, under the key the chain holds.
-    assert_eq!(signature.public_key, chain.key(0).public_key());
-    assert!(signature.verify(&m));
+    // The library's own verifier takes the signature, under the public key the controller holds.
+    assert_eq!(signer.state.public_key, chain.key(0).public_key());
+    assert!(signature.verify(&signer.state.public_key, &m));
 
     let tx = plan.prove(&kit, &signature).unwrap();
     let units = tx.execute(&plan.entries()).unwrap();
@@ -52,7 +52,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let (next_account, next_signer) = plan.successors(&tx).unwrap();
     next_account.check().unwrap();
     assert_eq!(next_account.state, account.state);
-    assert_eq!(next_signer.state, Ots { guard: chain.after(0) });
+    assert_eq!(next_signer.state, Ots { public_key: chain.after(0) });
     next_signer.check_named_by(&kit, &next_account).unwrap();
     let (account, signer) = (next_account, next_signer);
 
@@ -63,14 +63,13 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 1)).unwrap();
     let (account, signer) = plan.successors(&tx).unwrap();
 
-    // The chain's last key commits to no predecessor. Its signature installs the head of a fresh
-    // chain.
+    // The chain's last key has no key after it. Its signature installs the head of a fresh chain.
     let fresh = Chain::new(0x40, 2);
     let coin = kit.deposit(account.id, 0x13, 2 * KAS);
     let plan = spend(&account, &signer, fresh.head(), vec![coin], vec![pay(2 * KAS - FEE)]);
     let tx = plan.prove(&kit, &signature_of(&kit, &plan, &chain, 2)).unwrap();
     let (account, signer) = plan.successors(&tx).unwrap();
-    assert_eq!(signer.state.guard, fresh.head());
+    assert_eq!(signer.state.public_key, fresh.head());
 
     // And the fresh chain signs from there.
     let coin = kit.deposit(account.id, 0x14, 2 * KAS);
@@ -91,7 +90,7 @@ fn signature_of(
 fn the_controller_genesis_is_one_output_of_this_script() {
     let kit = kit();
     let chain = Chain::new(0x20, 2);
-    let state = Ots { guard: chain.head() };
+    let state = Ots { public_key: chain.head() };
     let opening = state
         .genesis(
             &kit,
@@ -104,11 +103,11 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let signer = state.verify_genesis(&kit, &opening).unwrap();
     assert_eq!(signer.coin.utxo.covenant_id, Some(signer.id));
 
-    // Another guard, or none.
-    assert!(Ots { guard: chain.after(0) }.verify_genesis(&kit, &opening).is_err());
-    assert!(Ots { guard: [0; 32] }.verify_genesis(&kit, &opening).is_err());
+    // Another public key, or none.
+    assert!(Ots { public_key: chain.after(0) }.verify_genesis(&kit, &opening).is_err());
+    assert!(Ots { public_key: [0; 32] }.verify_genesis(&kit, &opening).is_err());
     assert!(
-        Ots { guard: [0; 32] }
+        Ots { public_key: [0; 32] }
             .genesis(
                 &kit,
                 &Coin::funding(0x22, 1, RESERVE + FEE),
@@ -146,8 +145,8 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     opening.assert_accepted(&entries);
     assert!(state.verify_genesis(&kit, &opening).is_err());
 
-    let previous = chain.after(0);
-    let next = Ots { guard: previous }.script_public_key(&kit).unwrap();
+    let next_public_key = chain.after(0);
+    let next = Ots { public_key: next_public_key }.script_public_key(&kit).unwrap();
     let inputs = [0, 1].map(|index| Extra {
         coin: Coin::from_output(&opening, index).unwrap(),
         signature_script: vec![],
@@ -164,7 +163,7 @@ fn the_controller_genesis_is_one_output_of_this_script() {
     let witness = |tx: &Transaction, at: usize| {
         let signature = chain.key(0).sign(&sighash(tx, &entries, at));
         let caller_ref = CallerRef::new(0, false).unwrap();
-        signature_script(&kit, &state, &caller_ref, previous, &signature).unwrap()
+        signature_script(&kit, &state, &caller_ref, next_public_key, &signature).unwrap()
     };
     // One signature does not spend both: the signing hash names the input it is made for, so input
     // 1 has another `m` than input 0.
@@ -328,11 +327,14 @@ fn the_key_signs_the_signing_hash_of_the_controllers_input() {
     let plan = spend(&account, &signer, chain.after(0), vec![coin], vec![pay(4 * KAS - FEE)]);
 
     // What the library asks the key chain to sign: the engine's signing hash of the controller's
-    // input, taken before any witness is in the transaction, with the guard that says which key
-    // signs and the guard the controller holds afterwards.
+    // input, taken before any witness is in the transaction, with the public key that says which
+    // key signs and the public key the controller holds afterwards.
     let m = sighash(&plan.unsigned(&kit).unwrap(), &plan.entries(), AT_OTS);
     let message = plan.message(&kit).unwrap();
-    assert_eq!(message, SpendMessage { guard: chain.head(), previous: chain.after(0), sighash: m });
+    assert_eq!(
+        message,
+        SpendMessage { public_key: chain.head(), next_public_key: chain.after(0), sighash: m }
+    );
     // The hand-built form used by the attack tests has the same hash.
     let raw = Raw::honest(&kit, &plan);
     assert_eq!(raw.sighash(), m);
@@ -376,7 +378,7 @@ fn a_lock_time_is_signed_and_carried() {
     let without = spend(
         &plan.account,
         &plan.signer,
-        plan.next_state.guard,
+        plan.next_state.public_key,
         plan.coins.clone(),
         plan.outputs.clone(),
     );

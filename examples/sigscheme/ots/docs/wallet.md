@@ -7,7 +7,7 @@ and everything it guarantees is local.
 
 One file holds one key chain, and a key chain belongs to one sigscheme.
 The journal does not know which one: it signs for whichever spend
-presents its next guard. Give a chain's head to one sigscheme only.
+presents its next public key. Give a chain's head to one sigscheme only.
 
 The journal is one exclusively locked file with one preallocated record
 per key and a keyed tag over every record. It writes and syncs a
@@ -37,9 +37,12 @@ exactly one copy of the file:
   with a key bound to exactly the message it is given, and with a free
   key only while `Wallet::authorize` builds the transaction, for one
   message.
-- **Chain order.** A key signs only after the key before it has signed.
+- **Chain order.** A key signs only after the key before it has signed,
+  and only a spend that leaves the sigscheme holding the chain's next
+  public key. This is the journal's rule alone: the sigscheme's script takes
+  whatever public key a key signs.
 - **Fail closed.** A record whose tag does not verify never signs again.
-  A damaged header or guard table refuses to open.
+  A damaged header or key table refuses to open.
 - **Resumable.** The transaction is stored beside the reservation,
   complete with its signature. After a crash `Wallet::pending` returns
   it, and authorizing the same transaction again returns the same
@@ -75,7 +78,7 @@ exactly one copy of the file:
 
 ```rust
 let wallet = Wallet::create(path, 64)?;                  // 64 one-time keys from a fresh random master
-let state = Ots { guard: wallet.head() };                // open the sigscheme holding this guard
+let state = Ots { public_key: wallet.head() };                // open the sigscheme holding this public key
 
 let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?).coins(coins);
 // The spend signs through the journal when the transaction is built.
@@ -87,14 +90,14 @@ let authorized = wallet.authorize(&kit, &context)?;      // builds, runs, binds 
 | --- | --- |
 | `Wallet::create(path, slots)` | A new journal with a fresh random master and between 1 and 4,096 keys. Refuses to overwrite a file. |
 | `Wallet::open(path)`, `Wallet::try_open(path)` | Open and lock the file exclusively. `open` waits for another signer, `try_open` refuses at once. The lock holds until the value is dropped. |
-| `Wallet::head()` | The first guard: to open a sigscheme with, or for another chain's last key to install. |
-| `Wallet::next(now)` | What a sigscheme holding `now` holds after the key that opens its guard signs: the next guard of the chain. Refused for the last key, which installs a replacement through `previous`. |
-| `Wallet::previous(guard, replacement)` | The guard that follows `guard`: the `previous` of the spend by the key that opens `guard`. The chain is built from its last key backwards, so the next guard is the previous one in build order. |
+| `Wallet::head()` | The first public key: to open a sigscheme with, or for another chain's last key to install. |
+| `Wallet::next(now)` | What a sigscheme holding `now` holds after its key signs: the next public key of the chain. Refused for the last key, which installs a replacement through `next_public_key`. |
+| `Wallet::next_public_key(public_key, replacement)` | The public key that follows `public_key` in the chain: what the spend by the key with `public_key` installs. |
 | `Wallet::sign_message(message)` | What a spend signs through: the journal is the key of the sigscheme (`TxContextExt::spend`). It signs with a key bound to exactly the message it is given, and with a free key only while `authorize` builds the transaction. |
 | `Wallet::authorize(kit, context)` | Build the transaction, in which the spend checks it and signs, run it, bind the key, return the transaction. The way to sign. |
 | `Wallet::sign(kit, spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Building the context afterwards signs the same message again. |
-| `Wallet::pending(guard)` | The stored transaction of a bound key, to send an interrupted payment again. |
-| `Wallet::status(guard)` | Where a guard, or with `None` the head, sits in the chain, and whether its key is bound. |
+| `Wallet::pending(public_key)` | The stored transaction of a bound key, to send an interrupted payment again. |
+| `Wallet::status(public_key)` | Where a public key, or with `None` the head, sits in the chain, and whether its key is bound. |
 
 `Wallet::create_with_master` takes the master from the caller, for
 reproducible demos and tests. A master anyone else knows protects
@@ -110,12 +113,12 @@ it.
 
 ### The last key
 
-The last key commits to no further guard. Its spend installs the head of
+The last key has no key after it. Its spend installs the head of
 another chain:
 
 ```rust
 let fresh = Wallet::create(next_path, 64)?;
-let previous = wallet.previous(signer.state.guard, Some(fresh.head()))?;
+let next_public_key = wallet.next_public_key(signer.state.public_key, Some(fresh.head()))?;
 ```
 
 The journal refuses a replacement from any other key, a zero head and a
@@ -145,13 +148,13 @@ builds one shows which policies change and into what.
 ## File layout
 
 The file starts with the crate's name and the version of its format,
-`kaa-examples-sigscheme-ots/v2/wallet`, 36 bytes of ASCII. Integers are
+`kaa-examples-sigscheme-ots/v3/wallet`, 36 bytes of ASCII. Integers are
 little-endian.
 
 | Part | Bytes | Content |
 | --- | ---: | --- |
-| Header | 104 | the name and version (36), the number of keys (4), the master (32), the tag over the guard table (32) |
-| Guard table | 32 per key | the guard of each key. Key 1 is the last key, the highest is the head. |
+| Header | 104 | the name and version (36), the number of keys (4), the master (32), the tag over the key table (32) |
+| Key table | 32 per key | the public key of each key. Key 1 is the head, whose key signs first, and the highest is the last key. |
 | Records | 77 per key | free or bound (1), the signed message (32), where the stored transaction starts (8) and its length (4), the tag (32) |
 | Stored transactions | variable | each transaction as JSON, followed by its 32-byte tag |
 
@@ -168,10 +171,10 @@ that no two crates or versions derive the same key:
 
 | Domain | Derives |
 | --- | --- |
-| `kaa-examples-sigscheme-ots/v2/wallet/slot` | the seed of one one-time key, from its number |
-| `kaa-examples-sigscheme-ots/v2/wallet/table` | the tag over the guard table |
-| `kaa-examples-sigscheme-ots/v2/wallet/record` | the tag over one record, with its number |
-| `kaa-examples-sigscheme-ots/v2/wallet/plan` | the tag over one stored transaction |
+| `kaa-examples-sigscheme-ots/v3/wallet/slot` | the seed of one one-time key, from its number |
+| `kaa-examples-sigscheme-ots/v3/wallet/table` | the tag over the key table |
+| `kaa-examples-sigscheme-ots/v3/wallet/record` | the tag over one record, with its number |
+| `kaa-examples-sigscheme-ots/v3/wallet/plan` | the tag over one stored transaction |
 
 Each file has its own master, so two journals share no key. A file of
 another format, version or crate does not open.

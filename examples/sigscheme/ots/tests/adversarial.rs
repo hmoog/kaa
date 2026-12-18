@@ -28,6 +28,7 @@ use kaa_examples_sigscheme_ots::{Ots, Signature, SigningKey};
 use kaspa_consensus_core::{
     Hash,
     hashing::{
+        covenant_id::covenant_id,
         sighash::{SigHashReusedValuesUnsync, calc_schnorr_signature_hash},
         sighash_type::{SIG_HASH_ALL, SIG_HASH_NONE},
     },
@@ -294,19 +295,19 @@ fn the_controllers_successor_cannot_be_changed() {
     let scene = scene();
     let kit = &scene.kit;
     let other = Chain::new(0x60, 2).head();
-    let other_script = Ots { guard: other }.script_public_key(kit).unwrap();
+    let other_script = Ots { public_key: other }.script_public_key(kit).unwrap();
 
-    // Another guard in output 1 while the witness names the signed one. The script rebuilds its
-    // successor from the witness and finds another.
+    // Another public key in output 1 while the witness names the signed one. The script rebuilds
+    // its successor from the witness and finds another.
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = other_script.clone());
     // The witness changed to match. Now the successor is consistent, and the signature is not: the
-    // guard installed is part of what was signed.
+    // public key installed is part of what was signed.
     scene.refuses_layout(|raw| {
-        raw.previous = other;
+        raw.next_public_key = other;
         raw.outputs[AT_OTS].script_public_key = other_script.clone();
     });
     // The witness alone changed.
-    scene.refuses_layout(|raw| raw.previous = other);
+    scene.refuses_layout(|raw| raw.next_public_key = other);
     // The successor is no controller at all.
     scene.refuses(|tx| tx.outputs[AT_OTS].script_public_key = attacker_script());
     let address_script = Address::try_new(scene.account.id).unwrap().script_public_key();
@@ -405,19 +406,17 @@ fn a_signature_needs_the_chains_next_key() {
     };
     // A later key of the same chain, the chain's last key, and a key of another chain. Each signs
     // the very hash the owner signed, and each signature is valid under its own public key. The
-    // guard commits to one key and to no other.
-    let others = || [scene.chain.key(1), scene.chain.key(2), Chain::new(0x90, 1).key(0)];
-    for key in others() {
+    // controller holds the public key of one key and of no other.
+    for key in [scene.chain.key(1), scene.chain.key(2), Chain::new(0x90, 1).key(0)] {
+        let public_key = key.public_key();
         let signature = key.sign(&m);
-        assert!(signature.verify(&m));
+        assert!(signature.verify(&public_key, &m));
+        assert!(!signature.verify(&scene.signer.state.public_key, &m));
         refused(signature);
-    }
-    // The same signatures beside the public key the guard commits to: none verifies under it.
-    for key in others() {
-        refused(Signature { public_key: scene.signature.public_key, ..key.sign(&m) });
     }
     // The right key is the owner's signature.
     assert_eq!(scene.chain.key(0).sign(&m), scene.signature);
+    assert!(scene.signature.verify(&scene.signer.state.public_key, &m));
 }
 
 #[test]
@@ -445,10 +444,6 @@ fn an_altered_signature_is_refused() {
     // Another public seed: every hash of the signature starts with it.
     let mut signature = scene.signature.clone();
     signature.public_seed[0] ^= 1;
-    refused(signature);
-    // Another public key.
-    let mut signature = scene.signature.clone();
-    signature.public_key[0] ^= 1;
     refused(signature);
     // A signature of another length. The library writes no witness with one, so this is the owner's
     // witness with the push of the signature replaced.
@@ -519,9 +514,9 @@ fn a_reground_counter_cannot_reuse_the_revealed_chain_values() {
 #[test]
 fn nothing_can_be_appended_to_the_signed_transaction() {
     let scene = scene();
-    // The controller's witness holds the next guard and the signature. It holds no count of what
-    // was signed: the script signs as many inputs and outputs as the transaction has, so there is
-    // no part of a transaction after the signed part.
+    // The controller's witness holds the next public key and the signature. It holds no count of
+    // what was signed: the script signs as many inputs and outputs as the transaction has, so there
+    // is no part of a transaction after the signed part.
     //
     // A stranger appends a key-locked coin and takes it back less a fee. The coin asks nothing of
     // the account, and its own signature is good. The controller refuses: nobody signed that input
@@ -581,7 +576,7 @@ fn signed_as_it_stands(
         at,
         AT_ACCOUNT,
         &scene.signer.state,
-        scene.raw.previous,
+        scene.raw.next_public_key,
         &signature,
     );
     tx
@@ -634,7 +629,7 @@ fn the_controllers_successor_stands_where_the_key_signed_it() {
     // finds it there.
     let (tx, entries) = scene.signed_as_changed(|raw| raw.outputs.swap(AT_OTS, PAYEE));
     tx.assert_accepted(&entries);
-    let next = Ots { guard: scene.raw.previous };
+    let next = Ots { public_key: scene.raw.next_public_key };
     assert_eq!(scene.signer.successor(&next, &tx).unwrap().coin.outpoint.index as usize, PAYEE);
 }
 
@@ -676,7 +671,8 @@ fn the_account_cannot_be_left_out() {
         Extra { coin: scene.signer.coin.clone(), signature_script: vec![] },
         Extra::ordinary(Coin::ordinary(0xe7, KAS)),
     ];
-    let moved_on = Ots { guard: scene.raw.previous }.script_public_key(&scene.kit).unwrap();
+    let moved_on =
+        Ots { public_key: scene.raw.next_public_key }.script_public_key(&scene.kit).unwrap();
     let outputs = [
         TransactionOutput::with_covenant(
             scene.signer.coin.utxo.amount,
@@ -711,7 +707,7 @@ fn with_front(
         AT_OTS,
         AT_ACCOUNT,
         &scene.signer.state,
-        scene.raw.previous,
+        scene.raw.next_public_key,
         signature,
     );
     (tx, entries)
@@ -746,10 +742,10 @@ fn an_ordinary_coin_cannot_stand_in_for_the_account() {
 
 #[test]
 fn a_copy_of_the_controller_outside_every_covenant_is_not_spent() {
-    // Anyone can pay to a controller's script in an output that belongs to no covenant. The script
-    // refuses to run on an output without a covenant ID. The owner signs here, to give the copy
-    // every chance, and the copy's successor is bound to nothing, as an input outside every
-    // covenant authorizes no output.
+    // Anyone can pay to a controller's script in an output that belongs to no covenant. Such a copy
+    // is never spent: the script asks for the one output bound to its input, and the engine counts
+    // an output for an input only where the input carries the output's covenant ID already. The
+    // owner signs here, to give the copy every chance.
     //
     // The account at input 0 refuses as well: it asks for an input that carries the ID it names,
     // and the copy carries none. That is no cover for the rule. A copy need not stand behind an
@@ -768,6 +764,15 @@ fn a_copy_of_the_controller_outside_every_covenant_is_not_spent() {
     let tx = layout.owner_signed(&kit, chain.key(0));
     tx.assert_rejected(&layout.entries(), AT_OTS);
     tx.assert_rejected(&layout.entries(), AT_ACCOUNT);
+
+    // The copy's successor bound to the copy's input after all, which opens a covenant of its own.
+    // That is no successor the script finds either: the copy carried no ID.
+    let mut opening = layout.clone();
+    let outputs = [(AT_OTS as u32, &opening.outputs[AT_OTS])];
+    let id = covenant_id(signer.coin.outpoint, outputs.into_iter());
+    opening.outputs[AT_OTS].covenant = Some(CovenantBinding::new(AT_OTS as u16, id));
+    let tx = opening.owner_signed(&kit, chain.key(0));
+    tx.assert_rejected(&opening.entries(), AT_OTS);
 }
 
 #[test]

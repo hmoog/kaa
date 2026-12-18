@@ -42,7 +42,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(
         source
             .matches(
-                "\n    entry authorize(byte[2] caller_ref, byte[32] previous, byte[32] pk, byte[1728] signature) emits next: SigScheme {"
+                "\n    entry authorize(byte[2] caller_ref, byte[32] next_public_key, byte[1728] signature) emits next: SigScheme {"
             )
             .count(),
         1
@@ -51,28 +51,31 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("\napp ").count(), 1);
     assert_eq!(source.matches("    actor SigScheme;").count(), 1);
 
-    // The entry takes the engine's signing hash of its input for the hash type "all", once, and
-    // has the engine verify a signature over exactly those 32 bytes.
+    // The entry takes the engine's signing hash of its input for the hash type "all", once, and has
+    // the engine verify a signature over exactly those 32 bytes under the public key it holds.
     assert_eq!(source.matches("byte[32] m = OpSigHash(1);").count(), 1);
     assert_eq!(source.matches("OpSigHash(").count(), 1);
-    assert_eq!(source.matches("require(OpWotsC(signature, m, pk));").count(), 1);
+    assert_eq!(source.matches("require(OpWotsC(signature, m, public_key));").count(), 1);
     assert_eq!(source.matches("OpWotsC(").count(), 1);
-    assert_eq!(source.matches("SigSchemeState updated = { guard: previous };").count(), 1);
+    assert_eq!(
+        source.matches("SigSchemeState updated = { public_key: next_public_key };").count(),
+        1
+    );
 }
 
 #[test]
-fn the_script_has_no_bound_and_holds_no_key() {
+fn the_script_has_no_bound_and_spells_no_hash() {
     let source = read("sigscheme.ag");
-    // No bound: the script reads no input or output by index but its own successor's, and it has
-    // no loop.
+    // No bound: the script reads no input or output by index but its own successor's, and it has no
+    // loop.
     assert_eq!(source.matches("for (").count(), 0);
     assert_eq!(source.matches("const ").count(), 0);
     assert_eq!(source.matches("tx.inputs").count(), 0);
     assert_eq!(source.matches("tx.outputs").count(), 0);
 
-    // No key: the script checks no signature of a secp256k1 key, so it spells none. What it holds
-    // is a guard, a hash. The one-time public key comes in the witness.
-    for word in ["pubkey", "checkSig", "checkMsgSig", "datasig"] {
+    // The source checks no signature of a secp256k1 key, so it spells none. And it spells no hash
+    // function: the one hash it uses comes from the engine.
+    for word in ["pubkey", "checkSig", "checkMsgSig", "datasig", "blake3(", "sha256("] {
         assert_eq!(source.matches(word).count(), 0, "{word}");
     }
     // It is one file: it imports nothing and defines no function.
@@ -139,4 +142,4 @@ fn the_compiled_script_takes_one_signing_hash_and_verifies_one_signature() {
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 203;
+const SCRIPT_BYTES: usize = 141;

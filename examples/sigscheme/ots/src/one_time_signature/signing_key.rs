@@ -6,7 +6,7 @@ use kaa_devkit_wallet::Word;
 
 use crate::{
     Signature,
-    one_time_signature::{CHAIN_CONTEXT, COMPRESSION_CONTEXT, LINK, SEED, START},
+    one_time_signature::{CHAIN_CONTEXT, COMPRESSION_CONTEXT, SEED, START},
 };
 
 /// A single-use signing handle. Reconstructing it from a reused seed bypasses the type-level
@@ -34,16 +34,6 @@ impl SigningKey {
         Self::compress(&public_seed, &ends)
     }
 
-    /// The guard that authenticates the one-time public key `pk` and its predecessor guard
-    /// together: `BLAKE3(LINK || previous || pk)`.
-    pub fn link(previous: Word, pk: Word) -> Word {
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(&[LINK]);
-        hasher.update(&previous);
-        hasher.update(&pk);
-        *hasher.finalize().as_bytes()
-    }
-
     /// Consume this key and sign the 32 bytes `hash`. The same key and hash give the same
     /// signature.
     pub fn sign(self, hash: &Word) -> Signature {
@@ -53,12 +43,8 @@ impl SigningKey {
             counter[24..].copy_from_slice(&trial.to_be_bytes());
             let digits = Signature::digits_of(&Signature::challenge(&public_seed, hash, &counter));
             if Signature::has_target_sum(&digits) {
-                return Signature {
-                    public_key: self.public_key(),
-                    public_seed,
-                    chain_values: self.values(&public_seed, &digits),
-                    counter,
-                };
+                let chain_values = self.values(&public_seed, &digits);
+                return Signature { public_seed, chain_values, counter };
             }
         }
         panic!("exhausted all 2^64 fixed-sum signature counter trials");

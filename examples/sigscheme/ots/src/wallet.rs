@@ -5,12 +5,12 @@
 //! chain values to forge a third. This file is the only thing that prevents it, so every rule here
 //! fails closed.
 //!
-//! The design is kaspa-ots-chain's `chain-wallet`: one exclusively locked file, a guard table and
-//! one preallocated record per key, a keyed tag over each, and a synced reservation before a
-//! signature leaves the process. Two things differ. The record holds the signed message, the
-//! signing hash of the sigscheme's input, and points at the stored transaction, so an interrupted
-//! payment can be sent again. And
-//! [`Wallet::authorize`] runs the transaction in the script engine before it binds the key.
+//! The design is kaspa-ots-chain's `chain-wallet`: one exclusively locked file, a key table and one
+//! preallocated record per key, a keyed tag over each, and a synced reservation before a signature
+//! leaves the process. Two things differ. The record holds the signed message, the signing hash of
+//! the sigscheme's input, and points at the stored transaction, so an interrupted payment can be
+//! sent again. And [`Wallet::authorize`] runs the transaction in the script engine before it binds
+//! the key.
 //!
 //! A spend signs while its transaction is built, with the key it was appended with
 //! ([`kaa_devkit_argent::TxContextExt::spend`]). The journal signs through
@@ -18,8 +18,8 @@
 //! key only while [`Wallet::authorize`] builds the transaction.
 //!
 //! One file is one chain, and a chain belongs to one sigscheme. The journal does not know which one
-//! that is. It signs for whichever spend presents its next guard, so give a chain's head to one
-//! sigscheme only.
+//! that is. It signs for whichever spend presents its next public key, so give a chain's head to
+//! one sigscheme only.
 //!
 //! # What is guaranteed
 //!
@@ -35,11 +35,13 @@
 //!   default relay fee floor. Only then is the key bound and the signature returned. A spend that
 //!   fails any of that leaves the key free, and the signature made for it is dropped without
 //!   leaving the process.
-//! * Chain order. A key signs only after the key before it has signed. The guard a key opens comes
-//!   to exist on chain through its predecessor's signature alone, so a request that skips ahead
-//!   describes a sigscheme that cannot be live.
+//! * Chain order. A key signs only after the key before it has signed, and only a spend that leaves
+//!   the sigscheme holding the chain's next public key. A key's public key comes to exist on chain
+//!   through its predecessor's signature alone, so a request that skips ahead describes a sigscheme
+//!   that cannot be live. The order is the journal's rule alone: the sigscheme's script takes
+//!   whatever public key a key signs.
 //! * Fail closed. A record that does not verify under the file's keyed tag never signs again,
-//!   whatever it held. A damaged header or guard table refuses to open.
+//!   whatever it held. A damaged header or key table refuses to open.
 //!
 //! # What is not
 //!
@@ -56,13 +58,12 @@
 //!   never confirms is used up, and the chain stops there: there is no skip branch, and
 //!   kaspa-ots-chain has none either. The fee of a signed transaction cannot be raised: not by
 //!   signing again, and not by anybody else, because the signature covers the whole transaction.
-//! * Only the last key of a chain can install the head of another chain: the sigscheme's script
-//!   takes a foreign guard from no other key. The journal checks that the replacement is nonzero
-//!   and not a guard of its own. It cannot check that a fresh journal for it exists, is unused and
-//!   is yours. A wrong replacement freezes the sigscheme.
+//! * Only the last key of a chain installs the head of another chain. The journal checks that the
+//!   replacement is nonzero and not a public key of its own. It cannot check that a fresh journal
+//!   for it exists, is unused and is yours. A wrong replacement freezes the sigscheme.
 //! * A crash while a record is being written can leave that slot damaged. No signature was released
-//!   for it, and none ever will be. If it was the next key, the sigscheme's guard waits for a key
-//!   that never signs, and no later key fits that guard: the chain stops.
+//!   for it, and none ever will be. If it was the next key, the sigscheme's public key waits for a
+//!   key that never signs, and no later key fits that public key: the chain stops.
 //! * A stopped chain freezes an account that names this sigscheme directly: nothing else can spend
 //!   the account. An account that names a recovery policy with this sigscheme for its spend path
 //!   has a second way: whatever that policy names for its recovery path replaces this one, and the
@@ -99,8 +100,8 @@ pub struct Wallet {
     file: File,
     /// The secret every key and tag of the file derives from.
     master: Word,
-    /// The guard of each slot, slot 1 first.
-    guards: Vec<Word>,
+    /// The public key of each slot, slot 1 first.
+    public_keys: Vec<Word>,
     /// Whether [`Wallet::authorize`] is building a transaction.
     authorizing: Cell<bool>,
     /// The slot, message and signature of the key that signed while [`Wallet::authorize`] built.
@@ -122,13 +123,9 @@ impl Wallet {
         if !(1..=Self::MAX_SLOTS).contains(&slots) {
             return Err(Error::SlotCount(slots));
         }
-        // kaspa-ots-chain's chain: the last key commits to a zero predecessor, every other key to
-        // the guard that follows it.
         let mut table = Vec::with_capacity(slots as usize * 32);
-        let mut guard = Self::ZERO;
         for slot in 1..=slots {
-            guard = SigningKey::link(guard, Self::slot_key(&master, slot).public_key());
-            table.extend_from_slice(&guard);
+            table.extend_from_slice(&Self::slot_key(&master, slot).public_key());
         }
         let mut options = OpenOptions::new();
         options.read(true).write(true).create_new(true);
@@ -223,23 +220,23 @@ impl Wallet {
         context: &TxContext<'_>,
     ) -> Result<Signature> {
         let message = spend.message(kit, context)?;
-        let slot = self.slot(message.guard)?;
-        self.check_successor(slot, message.previous)?;
+        let slot = self.slot(message.public_key)?;
+        self.check_successor(slot, message.next_public_key)?;
         self.check_order(slot)?;
-        let key = self.key(slot, message.guard)?;
+        let key = self.key(slot, message.public_key)?;
         let unsigned = kit.build_unsigned(context).map_err(kaa_devkit_argent::Error::from)?.tx;
         self.reserve(slot, &message.sighash, &serde_json::to_vec(&unsigned)?)?;
         Ok(key.sign(&message.sighash))
     }
 
-    /// The signature over `message` by the key that opens the message's guard, in two cases only:
+    /// The signature over `message` by the key with the message's public key, in two cases only:
     ///
     /// - the key is bound to exactly this message. Signing it again gives the same signature;
     /// - the key is free and [`Wallet::authorize`] is building the transaction. One transaction
     ///   gets one message signed this way.
     pub fn sign_message(&self, message: &SpendMessage) -> Result<Signature> {
-        let slot = self.slot(message.guard)?;
-        self.check_successor(slot, message.previous)?;
+        let slot = self.slot(message.public_key)?;
+        self.check_successor(slot, message.next_public_key)?;
         let hash = message.sighash;
         match self.binding(slot)? {
             Some(bound) if bound.message != hash => return Err(Error::Bound),
@@ -248,44 +245,45 @@ impl Wallet {
             None if !self.authorizing.get() => return Err(Error::Free),
             None => {}
         }
-        // Two sigschemes that hold the same guard would have one key sign two messages.
+        // Two sigschemes that hold the same public key would have one key sign two messages.
         if self.released.borrow().as_ref().is_some_and(|(_, earlier, _)| *earlier != hash) {
             return Err(Error::OneMessage);
         }
         self.check_order(slot)?;
-        let signature = self.key(slot, message.guard)?.sign(&hash);
+        let signature = self.key(slot, message.public_key)?.sign(&hash);
         if self.authorizing.get() {
             self.released.replace(Some((slot, hash, signature.clone())));
         }
         Ok(signature)
     }
 
-    /// What a sigscheme that holds `now` holds after the key that opens its guard signs: the next
-    /// guard of this chain. Refused for a guard this wallet holds no key for, and for the last key
-    /// of the chain, which has no next guard.
+    /// What a sigscheme that holds `now` holds after its key signs: the next public key of this
+    /// chain. Refused for a public key this wallet holds no key for, and for the last key of the
+    /// chain, which has no next public key.
     pub fn next(&self, now: &Ots) -> Result<Ots> {
-        Ok(Ots { guard: self.previous(now.guard, None)? })
+        Ok(Ots { public_key: self.next_public_key(now.public_key, None)? })
     }
 
-    /// The `previous` word of a spend by the key that opens `guard`: the guard the sigscheme holds
+    /// The next public key of a spend by the key with `public_key`: what the sigscheme holds
     /// afterwards.
     ///
-    /// With no `replacement` that is the commitment to the next key of this chain. The last key has
+    /// With no `replacement` that is the public key of the next key of this chain. The last key has
     /// no next key and needs a replacement: the head of a fresh wallet for another chain, nonzero
-    /// and not a guard of this wallet. A replacement is refused for every other key.
-    pub fn previous(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
-        match (self.slot(guard)?, replacement) {
-            (1, None) => Err(Error::NeedsReplacement),
-            (1, Some(head)) => self.check_successor(1, head).map(|()| head),
-            (_, Some(_)) => Err(Error::NoReplacement),
-            (slot, None) => Ok(self.predecessor(slot)),
+    /// and not a public key of this wallet. A replacement is refused for every other key.
+    pub fn next_public_key(&self, public_key: Word, replacement: Option<Word>) -> Result<Word> {
+        let slot = self.slot(public_key)?;
+        match (self.following(slot), replacement) {
+            (None, None) => Err(Error::NeedsReplacement),
+            (None, Some(head)) => self.check_successor(slot, head).map(|()| head),
+            (Some(_), Some(_)) => Err(Error::NoReplacement),
+            (Some(next), None) => Ok(next),
         }
     }
 
-    /// The transaction stored when the key for `guard` was bound, or `None` if it is free: the
+    /// The transaction stored when the key for `public_key` was bound, or `None` if it is free: the
     /// executed one [`Wallet::authorize`] returned, or the unsigned one [`Wallet::sign`] signed.
-    pub fn pending(&self, guard: Word) -> Result<Option<Transaction>> {
-        let slot = self.slot(guard)?;
+    pub fn pending(&self, public_key: Word) -> Result<Option<Transaction>> {
+        let slot = self.slot(public_key)?;
         let Some(binding) = self.binding(slot)? else {
             return Ok(None);
         };
@@ -303,23 +301,24 @@ impl Wallet {
         Ok(Some(serde_json::from_slice(plan)?))
     }
 
-    /// Report the slot for `guard`, defaulting to the head.
-    pub fn status(&self, guard: Option<Word>) -> Result<SlotStatus> {
-        let slot = self.slot(guard.unwrap_or(self.head()))?;
-        Ok(SlotStatus { slot, bound: self.binding(slot)?.is_some(), terminal: slot == 1 })
+    /// Report the slot for `public_key`, defaulting to the head.
+    pub fn status(&self, public_key: Option<Word>) -> Result<SlotStatus> {
+        let slot = self.slot(public_key.unwrap_or(self.head()))?;
+        let (bound, terminal) = (self.binding(slot)?.is_some(), slot == self.slots());
+        Ok(SlotStatus { slot, bound, terminal })
     }
 
-    /// The head of the chain: the guard of the key that signs first.
+    /// The head of the chain: the public key of the key that signs first.
     pub fn head(&self) -> Word {
-        *self.guards.last().expect("a wallet has at least one slot")
+        *self.public_keys.first().expect("a wallet has at least one slot")
     }
 
     /// The number of keys the wallet holds.
     pub fn slots(&self) -> u32 {
-        self.guards.len() as u32
+        self.public_keys.len() as u32
     }
 
-    /// Read the header and the guard table of an open wallet file, and check both.
+    /// Read the header and the key table of an open wallet file, and check both.
     fn read(mut file: File) -> Result<Self> {
         let mut magic = [0; Self::MAGIC.len()];
         file.read_exact(&mut magic)?;
@@ -344,45 +343,46 @@ impl Wallet {
         file.read_exact(&mut tag)?;
         file.read_exact(&mut table)?;
         if tag != Self::table_tag(&master, count, &table) {
-            return Err(Error::DamagedGuards);
+            return Err(Error::DamagedKeys);
         }
         Ok(Self::over(file, master, &table))
     }
 
-    /// The wallet over the locked `file`, which holds `master` and the guard table `table`.
+    /// The wallet over the locked `file`, which holds `master` and the key table `table`.
     fn over(file: File, master: Word, table: &[u8]) -> Self {
         Self {
             file,
             master,
-            guards: table.as_chunks::<32>().0.to_vec(),
+            public_keys: table.as_chunks::<32>().0.to_vec(),
             authorizing: Cell::new(false),
             released: RefCell::new(None),
         }
     }
 
-    /// The slot whose guard is `guard`, or an error if the wallet holds none.
-    fn slot(&self, guard: Word) -> Result<u32> {
-        self.guards
+    /// The slot whose public key is `public_key`, or an error if the wallet holds none.
+    fn slot(&self, public_key: Word) -> Result<u32> {
+        self.public_keys
             .iter()
-            .position(|known| *known == guard)
+            .position(|known| *known == public_key)
             .map(|index| index as u32 + 1)
             .ok_or(Error::NoKey)
     }
 
-    /// The guard the key of `slot` links to: that of the slot below, zero for slot 1.
-    fn predecessor(&self, slot: u32) -> Word {
-        if slot == 1 { Self::ZERO } else { self.guards[slot as usize - 2] }
+    /// The public key that follows the one of `slot` in the chain: that of the next slot. None
+    /// follows the last.
+    fn following(&self, slot: u32) -> Option<Word> {
+        self.public_keys.get(slot as usize).copied()
     }
 
     /// Where the record of `slot` starts in the file.
     fn offset(&self, slot: u32) -> u64 {
         Self::HEADER_LEN
-            + 32 * self.guards.len() as u64
+            + 32 * self.public_keys.len() as u64
             + u64::from(slot - 1) * Self::RECORD_LEN as u64
     }
 
-    /// The length of the fixed part of the file: the header, the guard table and the records.
-    /// Stored transactions follow.
+    /// The length of the fixed part of the file: the header, the key table and the records. Stored
+    /// transactions follow.
     fn fixed_len(&self) -> u64 {
         self.offset(self.slots() + 1)
     }
@@ -445,32 +445,33 @@ impl Wallet {
         Ok(())
     }
 
-    /// Refuses every successor but the one the key of `slot` may sign: the next guard of its own
-    /// chain, or for the last key a nonzero guard this wallet has never held.
-    fn check_successor(&self, slot: u32, previous: Word) -> Result<()> {
-        if slot == 1 {
-            // Reinstalling one of this wallet's guards would ask a key to sign twice.
-            if previous == Self::ZERO || self.guards.contains(&previous) {
-                return Err(Error::ReplacementNotNew);
+    /// Refuses every successor but the one the key of `slot` may sign: the next public key of its
+    /// own chain, or for the last key a nonzero public key this wallet has never held.
+    fn check_successor(&self, slot: u32, next_public_key: Word) -> Result<()> {
+        match self.following(slot) {
+            Some(following) if next_public_key != following => Err(Error::NotNextKey),
+            // Reinstalling one of this wallet's public keys would ask a key to sign twice.
+            None if next_public_key == Self::ZERO
+                || self.public_keys.contains(&next_public_key) =>
+            {
+                Err(Error::ReplacementNotNew)
             }
-        } else if previous != self.predecessor(slot) {
-            return Err(Error::NotNextGuard);
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     /// Whether the key before `slot` has signed.
     fn check_order(&self, slot: u32) -> Result<()> {
-        if slot < self.slots() && self.binding(slot + 1)?.is_none() {
+        if slot > 1 && self.binding(slot - 1)?.is_none() {
             return Err(Error::OutOfOrder);
         }
         Ok(())
     }
 
-    /// The key of `slot`, checked against `guard`, the guard it opens.
-    fn key(&self, slot: u32, guard: Word) -> Result<SigningKey> {
+    /// The key of `slot`, refused unless `public_key` is its public key.
+    fn key(&self, slot: u32, public_key: Word) -> Result<SigningKey> {
         let key = Self::slot_key(&self.master, slot);
-        if SigningKey::link(self.predecessor(slot), key.public_key()) != guard {
+        if key.public_key() != public_key {
             return Err(Error::KeyMismatch);
         }
         Ok(key)
@@ -489,7 +490,7 @@ impl Wallet {
         ))
     }
 
-    /// The keyed tag over a guard table of `count` guards.
+    /// The keyed tag over a key table of `count` public keys.
     fn table_tag(master: &Word, count: u32, table: &[u8]) -> Word {
         let count = count.to_le_bytes();
         SigningKey::keyed_hash(master, &[Self::TABLE_DOMAIN, Self::MAGIC, &count, table])
@@ -515,19 +516,19 @@ impl Wallet {
     pub const MAX_SLOTS: u32 = 4096;
 
     /// What the file starts with: the crate's name and the version of its format.
-    const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet";
+    const MAGIC: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet";
     // Every derivation is keyed BLAKE3 under the file's master, with a domain that carries the
     // crate's full name and the version of the format. The slot domain also takes the slot number,
     // so no two keys of a chain, no two versions and no two crates share a seed.
     /// The domain of a slot's key seed.
-    const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/slot";
-    /// The domain of the guard table's tag.
-    const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/table";
+    const SLOT_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet/slot";
+    /// The domain of the key table's tag.
+    const TABLE_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet/table";
     /// The domain of a record's tag.
-    const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/record";
+    const RECORD_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet/record";
     /// The domain of a stored transaction's tag.
-    const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v2/wallet/plan";
-    /// The length of the header: magic, slot count, master, guard table tag.
+    const PLAN_DOMAIN: &[u8] = b"kaa-examples-sigscheme-ots/v3/wallet/plan";
+    /// The length of the header: magic, slot count, master, key table tag.
     const HEADER_LEN: u64 = Self::MAGIC.len() as u64 + 4 + 32 + 32;
     /// The length of the message a record holds: a signing hash.
     const MESSAGE_LEN: usize = 32;
@@ -536,7 +537,7 @@ impl Wallet {
     const RECORD_BODY: usize = 1 + Self::MESSAGE_LEN + 8 + 4;
     /// The length of a record: its body and the keyed tag over it.
     const RECORD_LEN: usize = Self::RECORD_BODY + 32;
-    /// The zero guard, which the chain's last key commits to as its predecessor.
+    /// The zero word, which is no public key.
     const ZERO: Word = [0; 32];
 
     // Stored transactions are public: the bound only stops a damaged length field from causing a
@@ -548,6 +549,6 @@ impl Wallet {
 /// The public part only: the master and what derives from it stay out.
 impl std::fmt::Debug for Wallet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Wallet").field("slots", &self.guards.len()).finish_non_exhaustive()
+        f.debug_struct("Wallet").field("slots", &self.public_keys.len()).finish_non_exhaustive()
     }
 }

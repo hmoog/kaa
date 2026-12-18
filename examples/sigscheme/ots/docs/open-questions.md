@@ -15,7 +15,7 @@ replace a stopped one. Other answers exist, and none is built:
 | --- | --- | --- |
 | A fee another party pays or raises, as kaspa-ots-chain's vault allows | A signed payment that a third party can get confirmed | The script would have to prove that whatever is added takes nothing of the account, which needs a closed rule for what may be added. |
 | A signed debit, as the vault signs: a destination, an amount and an allowance, and no outpoint | A signature that survives the loss of an input it leaves open | The account's balance sits in coins the sigscheme does not hold. A script that signs less than the transaction has to prove the rest harmless, and every transaction becomes malleable. |
-| A skip branch: the next key signs again for a position whose transaction never confirmed | A stopped position costs one key, not the chain | A second way to open a guard, and the first transaction stays valid until one of the two confirms. kaspa-ots-chain has none either. |
+| A skip branch: the next key signs again for a position whose transaction never confirmed | A stopped position costs one key, not the chain | A second way to move the sigscheme on, and the first transaction stays valid until one of the two confirms. kaspa-ots-chain has none either. |
 
 ## 2. Several payers in one transaction
 
@@ -38,7 +38,7 @@ one, and what the journal stores to rebuild it.
 
 The journal is one file. It cannot tell a restored older copy, or a
 second copy, from itself ([the journal](wallet.md#what-it-does-not)).
-Anything better needs state outside the file. The chain shows which guard
+Anything better needs state outside the file. The chain shows which public key
 is live, but not which messages a key has signed off chain. A key chain
 named for recovery makes this harder: its journal is used rarely and must
 be kept, in one copy, for as long as the account lives.
