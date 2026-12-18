@@ -16,7 +16,7 @@ use common::*;
 use kaa_core_account::Address;
 use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AddressExt, Live, P2sh};
-use kaa_examples_sigscheme_ots::{Error, Ots, SpendMessage};
+use kaa_examples_sigscheme_ots::{Error, Ots, Signature, SpendMessage};
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, TransactionOutpoint},
@@ -469,11 +469,12 @@ fn the_script_accepts_two_transactions_under_one_key() {
     for (plan, signature) in plans.iter().zip(&signatures) {
         plan.prove(&kit, signature).unwrap();
     }
-    // What is lost is off chain: the two proofs open different digits of the same key. In every
-    // lane where they differ, the lower one reveals a chain value the other signature kept back.
-    let lanes = (0..64).filter(|lane| {
-        signatures[0].proof[32 * lane..32 * lane + 32]
-            != signatures[1].proof[32 * lane..32 * lane + 32]
+    // What is lost is off chain: the two signatures open different digits of the same key. In
+    // every lane where they differ, the lower one reveals a chain value the other signature kept
+    // back.
+    let lanes = (0..Signature::CHAINS).filter(|lane| {
+        signatures[0].chain_values[32 * lane..32 * lane + 32]
+            != signatures[1].chain_values[32 * lane..32 * lane + 32]
     });
     assert!(lanes.count() > 0);
 }

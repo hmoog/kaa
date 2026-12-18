@@ -57,7 +57,7 @@ is open.
 Storage mass penalizes small outputs, so the value an account holds, its
 reserve, is a cost of entry. No rule of the account fixes it. The
 one-time-signature sigscheme's benchmark shows the relay fee floor of a
-payment flat from a reserve of 5 KAS up, in the account and in its
+payment flat from a reserve of 20 KAS up, in the account and in its
 sigscheme, and rising below. How small a reserve should be is open.
 
 ## 8. Finding an account from its ID

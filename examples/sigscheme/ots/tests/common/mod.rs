@@ -295,8 +295,8 @@ pub fn signature_script(
     let args = [
         ArtifactValue::Int(i64::try_from(account_input)?),
         ArtifactValue::Bytes(previous.to_vec()),
-        ArtifactValue::Bytes(signature.salt.to_vec()),
-        ArtifactValue::Bytes(signature.proof.clone()),
+        ArtifactValue::Bytes(signature.public_key.to_vec()),
+        ArtifactValue::Bytes(signature.bytes()),
     ];
     state.signature_script(kit, "authorize", caller_ref, &args)
 }

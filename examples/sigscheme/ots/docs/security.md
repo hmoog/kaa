@@ -29,12 +29,14 @@ gives no recovery path and sets no limit on what the key chain does.
 
 No claim of post-quantum security is made. The script checks no
 elliptic-curve signature: what it checks rests on BLAKE3 and on the
-engine's signing hash, which it takes with `OpSigHash`.
+engine's signing hash, which it takes with `OpSigHash`, and the
+signature is hash-based and verified by the engine, with `OpWotsC`. But
+neither the opcodes nor this script and its signer have been reviewed.
 
-It runs only where that opcode does. `OpSigHash` is in Rusty Kaspa's
-branch `pq` and in no release of Kaspa, and the branch activates it on
-testnet 14 alone. On any other network the script fails at the opcode,
-and a sigscheme opened there cannot be spent.
+It runs only where the two opcodes do. They are in Rusty Kaspa's branch
+`pq` and in no release of Kaspa, and the branch activates them on
+testnet 14 alone. On any other network the script fails at the first of
+them, and a sigscheme opened there cannot be spent.
 
 ## Evidence
 
@@ -68,18 +70,18 @@ between, which names one output and has no rule about the account.
 | A signature by the owner's key over the message with the engine's hash under a hash type that leaves the outputs out is refused by the sigscheme, and every other input passes. | `a_signature_over_the_hash_of_a_weaker_type_is_refused` |
 | The signing hash leaves out the amounts of the other inputs, the compute budgets and the storage mass commitment: with any of them changed, `m` is the same and the owner's witness still passes. | `the_hash_leaves_out_the_amounts_of_the_other_inputs`, `fields_outside_the_message_are_documented_not_protected` |
 | The library's message is the bytes of [the protocol](protocol.md#the-message), and its `m` stays the same when witnesses, budgets and storage mass are added. | `the_message_is_the_bytes_the_protocol_document_gives`, `the_signing_hash_is_the_same_after_budgets_and_storage_mass_are_committed` |
-| The compiled script takes the signing hash once, for the hash type "all", and checks no signature of a secp256k1 key. The script counts no input and no output, and spells no key. | `the_compiled_script_takes_one_signing_hash_and_checks_no_signature_of_a_key`, `the_script_has_no_bound_and_holds_no_key` |
+| The compiled script takes the signing hash once, for the hash type "all", has the engine verify one one-time signature after it, and checks no signature of a secp256k1 key. The script counts no input and no output, and spells no key. | `the_compiled_script_takes_one_signing_hash_and_verifies_one_signature`, `the_script_has_no_bound_and_holds_no_key` |
 
 ### Keys
 
 | Property | Test |
 | --- | --- |
-| Only the chain's next key signs. An altered proof or salt is refused, and revealed chain values do not serve another salt. | `a_signature_needs_the_chains_next_key`, `an_altered_proof_or_salt_is_refused`, `a_reground_salt_cannot_reuse_the_revealed_chain_values` |
+| Only the chain's next key signs: a signature by another key is refused under its own public key and under the one the guard commits to. A signature with an altered chain value, counter, public seed, public key or length is refused, and revealed chain values do not serve another counter. | `a_signature_needs_the_chains_next_key`, `an_altered_signature_is_refused`, `a_reground_counter_cannot_reuse_the_revealed_chain_values` |
 | A signature is useless once the guard has moved, and keys sign in chain order. | `a_signature_is_useless_after_the_guard_moves`, `keys_sign_in_chain_order` |
 | The last key, which may install any guard, can neither leave its guard in place nor install zero, and the library refuses both before a key is used. | `the_guard_must_move` |
 | The last key installs the head it signs and no other. Any other key installs only its chain's next guard. | `the_last_key_installs_the_head_it_signs_and_no_other`, `a_key_before_the_last_installs_only_its_chains_next_guard` |
 | A signature names the outputs it spends, not only the guard. | `a_signature_names_the_outputs_it_spends_and_not_only_the_guard` |
-| The script accepts two transactions under one key, and their proofs reveal different chain values. The journal refuses the second message. | `the_script_accepts_two_transactions_under_one_key`, `a_bound_key_refuses_every_other_message` |
+| The script accepts two transactions under one key, and their signatures reveal different chain values. The journal refuses the second message. | `the_script_accepts_two_transactions_under_one_key`, `a_bound_key_refuses_every_other_message` |
 
 ### One signature, one account
 
@@ -131,14 +133,15 @@ between, which names one output and has no rule about the account.
 | Property | Test |
 | --- | --- |
 | A spend of 32 inputs and one of 14 outputs pass under committed budgets and the relay fee floor, and one of 17 inputs and 9 outputs with tokens passes under committed budgets. | `a_spend_of_thirty_two_inputs_passes`, `a_spend_of_fourteen_outputs_passes`, `a_spend_with_tokens_has_no_bound` |
-| The sigscheme runs about the same script units however large the spend. | `the_controller_runs_about_the_same_units_however_large_the_spend` |
+| The sigscheme runs the same script units however large the spend. | `the_controller_runs_the_same_units_however_large_the_spend` |
 
 ### The script is what the documents say
 
 | Property | Test |
 | --- | --- |
-| The checked-in Silverscript is what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and the verifier is `ots.ag`, which the script imports. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_verifier_is_imported_from_its_own_file` |
-| Every tag is a private one-byte constant of `src/one_time_signature.rs`, no two alike, spelled once in Rust, and no other file under `src/` declares a byte constant. The three a script computes (the digest, the guard, the public key) are also spelled once in `ots.ag`, and `sigscheme.ag` writes those three out. For each of the three, the Rust function, the Argent function and the script's own expression give the same bytes. | `every_tag_is_one_private_byte_spelled_in_its_two_functions_and_in_the_crates_script`, `each_tagged_hash_gives_the_same_bytes_in_rust_in_its_argent_function_and_in_the_script` |
+| The checked-in Silverscript is what the pinned compiler produces. The app holds one actor with one entry, the script has its recorded size, and it is one file that imports nothing. | `checked_in_silverscript_is_current`, `the_app_holds_one_actor_with_one_entry`, `the_script_size_is_the_recorded_one`, `the_script_has_no_bound_and_holds_no_key` |
+| Every tag is a private one-byte constant of `src/one_time_signature.rs`, no two alike, spelled once in Rust, and no other file under `src/` declares a byte constant. The two the script computes (the message hash and the guard) are written out in `sigscheme.ag` with the same bytes, and the Rust function and the script's own expression give the same bytes for each. | `every_tag_is_one_private_byte_spelled_in_one_function_and_in_the_crates_script`, `each_tagged_hash_gives_the_same_bytes_in_rust_and_in_the_script` |
+| The library signs in the format the engine verifies: every signature in these tests is made by `SigningKey::sign` and checked by `OpWotsC`, and the library's own verifier takes it too. | `an_account_receives_at_its_address_and_pays_by_one_signature` |
 
 ### The journal
 
@@ -164,15 +167,19 @@ between, which names one output and has no rule about the account.
   `Ots::verify_genesis` and the check of every policy's crate, on a
   transaction accepted on the intended network. Nothing on chain checks
   what a named ID is the ID of.
-- **The one-time signature is unforgeable for a key used once.**
-  kaspa-ots-chain's `docs/cryptography.md` reduces a forgery to a
-  distinguisher for keyed BLAKE3, a BLAKE3 collision or a preimage of a
-  chain step, for that project's string tags. The argument has not been
-  redone for the one-byte tags here. Its steps use only what the tags
-  keep: distinct encodings for the keyed derivations (`START || i`,
-  `NONCE || message`), a fixed framing of the guard (65 bytes) and of the
-  public key (2,049 bytes), and a fixed tag and a 32-byte salt in the
-  digest.
+- **The one-time signature is unforgeable for a key used once.** It is
+  WOTS+C as the SPHINCS+C paper defines and analyses it
+  (<https://eprint.iacr.org/2022/778>), instantiated with keyed BLAKE3
+  as `OpWotsC` has it. Nothing here redoes that analysis for this
+  instantiation, for the parameters (52 chains of 31 steps, a digit sum
+  of 806) or for a message hash without randomness of the signer's own:
+  the signed 32 bytes are `BLAKE3(SPEND || message)`, and only the
+  counter varies.
+- **`OpWotsC` verifies as the pinned source of `kaspa-txscript` does**,
+  and reaches the network that way. It is in no release of Kaspa.
+- **A key's seed is secret and uniformly random**, and keyed BLAKE3
+  under it is a pseudorandom function: the chain starts and the public
+  seed derive from it.
 - **BLAKE3** is collision and preimage resistant.
 - **The engine's signing hash is collision resistant**, the engine
   computes it as `kaspa-consensus-core` 2.3.0 does, and `OpSigHash`
@@ -194,8 +201,7 @@ between, which names one output and has no rule about the account.
 
 ## Not verified
 
-- **Any independent review** of the script, the journal or the copied
-  signature construction.
+- **Any independent review** of the script, the journal or the signer.
 - **Acceptance by a node.** No node, mempool, relay policy or
   reorganization is exercised. The relay fee floor is computed locally.
 - **That one of two transactions that spend the same outputs confirms**,

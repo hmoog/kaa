@@ -10,13 +10,13 @@
 //!
 //! Observed with the pinned compiler, as the first two tests print them under `--nocapture`:
 //!
-//!   30 coins, 1 payee    32 inputs, 3 outputs    11,820 tx bytes
-//!       compute mass 14,620
-//!   1 coin, 12 payees    3 inputs, 14 outputs    9,811 tx bytes
-//!       compute mass 16,571
+//!   30 coins, 1 payee    32 inputs, 3 outputs    5,271 tx bytes
+//!       compute mass 7,471
+//!   1 coin, 12 payees    3 inputs, 14 outputs    3,262 tx bytes
+//!       compute mass 9,422
 //!
-//! The sigscheme's script units vary a little with the signature. The numbers are measurements, not
-//! limits the tests assert.
+//! The sigscheme runs 119,215 script units in each. The numbers are measurements, not limits the
+//! tests assert.
 
 mod common;
 
@@ -80,10 +80,9 @@ fn a_spend_of_fourteen_outputs_passes() {
 }
 
 #[test]
-fn the_controller_runs_about_the_same_units_however_large_the_spend() {
-    // The engine charges the script the same for the signing hash, whatever the transaction it
-    // hashes. What still varies between spends is small: the one-time signature, which differs with
-    // what it signs.
+fn the_controller_runs_the_same_units_however_large_the_spend() {
+    // The engine charges the script the same for the signing hash and for the check of the
+    // signature, whatever the transaction.
     let kit = kit();
     let units: Vec<u64> = [(1, 1), (30, 1), (1, 12)]
         .into_iter()
@@ -91,5 +90,5 @@ fn the_controller_runs_about_the_same_units_however_large_the_spend() {
         .collect();
     let (low, high) = (units.iter().min().unwrap(), units.iter().max().unwrap());
     println!("controller script units: {units:?}");
-    assert!(high - low < 1_000, "{units:?}");
+    assert_eq!(low, high, "{units:?}");
 }

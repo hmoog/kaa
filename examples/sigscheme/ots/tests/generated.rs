@@ -42,7 +42,7 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(
         source
             .matches(
-                "\n    entry authorize(byte[2] caller_ref, int account_input, byte[32] previous, byte[32] salt, byte[] proof) emits next: SigScheme {"
+                "\n    entry authorize(byte[2] caller_ref, int account_input, byte[32] previous, byte[32] pk, byte[1728] signature) emits next: SigScheme {"
             )
             .count(),
         1
@@ -52,8 +52,8 @@ fn the_app_holds_one_actor_with_one_entry() {
     assert_eq!(source.matches("    actor SigScheme;").count(), 1);
 
     // The entry takes the engine's signing hash of its input for the hash type "all", once, and
-    // verifies a digest of a message that holds it. It writes the digest and the verifier out: see
-    // tests/tags.rs.
+    // has the engine verify a signature over the hash of a message that holds it. It writes that
+    // hash out: see tests/tags.rs.
     assert_eq!(source.matches("byte[32] m = OpSigHash(1);").count(), 1);
     assert_eq!(source.matches("OpSigHash(").count(), 1);
     assert_eq!(
@@ -61,31 +61,32 @@ fn the_app_holds_one_actor_with_one_entry() {
         1
     );
     assert_eq!(
-        source.matches("byte[32] digest = blake3(byte[](byte[1](0x01) + salt + message));").count(),
+        source.matches("byte[32] digest = blake3(byte[](byte[1](0x07) + message));").count(),
         1
     );
-    assert_eq!(source.matches("byte[32] pk = blake3(ends);").count(), 1);
+    assert_eq!(source.matches("require(OpWotsC(signature, digest, pk));").count(), 1);
+    assert_eq!(source.matches("OpWotsC(").count(), 1);
     assert_eq!(source.matches("SigSchemeState updated = { guard: previous };").count(), 1);
 }
 
 #[test]
 fn the_script_has_no_bound_and_holds_no_key() {
     let source = read("sigscheme.ag");
-    // No bound: the script reads no input or output by index but its own successor's. Its two loops
-    // are the verifier's, over the 64 chain values of the proof, the body of `recover_key`
-    // (tests/tags.rs).
-    assert_eq!(source.matches("for (").count(), 2);
-    assert_eq!(source.matches("for (group, 0, 4, 4) {").count(), 1);
-    assert_eq!(source.matches("for (i, 0, 8, 8) {").count(), 1);
+    // No bound: the script reads no input or output by index but its own successor's, and it has
+    // no loop.
+    assert_eq!(source.matches("for (").count(), 0);
     assert_eq!(source.matches("const ").count(), 0);
     assert_eq!(source.matches("tx.inputs").count(), 0);
     assert_eq!(source.matches("tx.outputs").count(), 0);
 
     // No key: the script checks no signature of a secp256k1 key, so it spells none. What it holds
-    // is a guard, a hash.
+    // is a guard, a hash. The one-time public key comes in the witness.
     for word in ["pubkey", "checkSig", "checkMsgSig", "datasig"] {
         assert_eq!(source.matches(word).count(), 0, "{word}");
     }
+    // It is one file: it imports nothing and defines no function.
+    assert_eq!(source.matches("import ").count(), 0);
+    assert_eq!(source.matches("\nfn ").count(), 0);
 
     // Every source the build copies exists, and every source is copied.
     let mut on_disk: Vec<String> = fs::read_dir(root().join("contracts"))
@@ -98,25 +99,6 @@ fn the_script_has_no_bound_and_holds_no_key() {
         Ots::CONTRACTS.sources.iter().map(|name| name.to_string()).collect();
     listed.sort();
     assert_eq!(on_disk, listed);
-}
-
-#[test]
-fn the_verifier_is_imported_from_its_own_file() {
-    // The script imports the verifier from `ots.ag` beside it, and from nowhere else.
-    let source = read("sigscheme.ag");
-    assert_eq!(source.matches("import \"ots.ag\";").count(), 1);
-    assert_eq!(source.matches("import ").count(), 1);
-    assert_eq!(source.matches("\nfn ").count(), 0);
-
-    // `ots.ag` holds functions and nothing else, and it defines the verifier once.
-    let verifier = read("ots.ag");
-    assert_eq!(
-        verifier.matches("\nfn recover_key(byte[32] digest, byte[] proof) -> byte[32] {").count(),
-        1
-    );
-    for word in ["import ", "\nstate ", "\nactor ", "\napp ", "entry "] {
-        assert_eq!(verifier.matches(word).count(), 0, "{word}");
-    }
 }
 
 #[test]
@@ -134,19 +116,22 @@ fn opcodes() -> Vec<(u8, String)> {
 }
 
 #[test]
-fn the_compiled_script_takes_one_signing_hash_and_checks_no_signature_of_a_key() {
+fn the_compiled_script_takes_one_signing_hash_and_verifies_one_signature() {
     let ops = opcodes();
-    let found: Vec<usize> = ops
-        .iter()
-        .enumerate()
-        .filter(|(_, (value, _))| *value == codes::OpSigHash)
-        .map(|(at, _)| at)
-        .collect();
-    assert_eq!(found.len(), 1);
+    let places = |code: u8| -> Vec<usize> {
+        ops.iter().enumerate().filter(|(_, (value, _))| *value == code).map(|(at, _)| at).collect()
+    };
+    let hashed = places(codes::OpSigHash);
+    assert_eq!(hashed.len(), 1);
     // It is handed one byte, the hash type "all".
-    assert_eq!(ops[found[0] - 1].1, "OpData1 0x01");
-    // No opcode checks a signature of a secp256k1 key, and neither of the engine's own
-    // post-quantum checks stands in the script: the one-time signature is verified in script.
+    assert_eq!(ops[hashed[0] - 1].1, "OpData1 0x01");
+    // The engine verifies one one-time signature, after the signing hash is taken, and the script
+    // requires the result.
+    let verified = places(codes::OpWotsC);
+    assert_eq!(verified.len(), 1);
+    assert!(hashed[0] < verified[0]);
+    assert_eq!(ops[verified[0] + 1].0, codes::OpVerify);
+    // No opcode checks a signature of a secp256k1 key, and none an SLH-DSA signature.
     for code in [
         codes::OpCheckSig,
         codes::OpCheckSigVerify,
@@ -157,11 +142,10 @@ fn the_compiled_script_takes_one_signing_hash_and_checks_no_signature_of_a_key()
         codes::OpCheckSigFromStack,
         codes::OpCheckSigFromStackECDSA,
         codes::OpSphincs,
-        codes::OpWotsC,
     ] {
         assert!(ops.iter().all(|(value, _)| *value != code), "opcode {code:#04x}");
     }
 }
 
 /// The compiled script in bytes, with its state left blank.
-const SCRIPT_BYTES: usize = 6469;
+const SCRIPT_BYTES: usize = 241;

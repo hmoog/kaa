@@ -1,8 +1,8 @@
 //! The one-time-signature sigscheme: what it holds, and what it adds to a [`Spend`].
 //!
 //! An [`Ots`] holds the guard of a chain of one-time keys and is spent by one signature of the next
-//! key over the whole transaction. It is a sigscheme: it names no other controller. An account
-//! names it directly, or a policy does.
+//! key over the whole transaction, which the script engine verifies. It is a sigscheme: it names no
+//! other controller. An account names it directly, or a policy does.
 
 use std::collections::BTreeMap;
 
@@ -36,10 +36,9 @@ impl Controller for Ots {
     }
 
     const ACTOR: &'static str = "kaa_examples_sigscheme_ots::SigScheme";
-    /// `sigscheme.ag`, and `ots.ag`, the verifier it imports.
     const CONTRACTS: Contracts = Contracts {
         folder: concat!(env!("CARGO_MANIFEST_DIR"), "/contracts"),
-        sources: &["sigscheme.ag", "ots.ag"],
+        sources: &["sigscheme.ag"],
     };
 }
 
@@ -70,8 +69,8 @@ impl SigScheme for Ots {
         Ok(wallet.sign_message(message)?)
     }
 
-    /// The index of the account's input in `tx`, the next guard and the signature. The script takes
-    /// the signing hash from the engine.
+    /// The index of the account's input in `tx`, the next guard, the one-time public key and the
+    /// signature as `OpWotsC` takes it. The script takes the signing hash from the engine.
     fn arguments(
         spend: &Spend<Self>,
         tx: &Transaction,
@@ -79,7 +78,7 @@ impl SigScheme for Ots {
         _m: Word,
     ) -> Result<Vec<ArgValue>> {
         let account_input = i64::try_from(tx.input_index(&spend.account.coin.outpoint)?)?;
-        Ok(args![account_input, spend.next_state.guard, signature.salt, signature.proof.clone()])
+        Ok(args![account_input, spend.next_state.guard, signature.public_key, signature.bytes()])
     }
 
     /// The signing journal of the key chain.

@@ -4,6 +4,7 @@ The one-time-signature sigscheme is an example
 [sigscheme](../../../README.md#two-kinds-of-controller) whose key is a chain
 of hash-based one-time keys: every spend is signed by the next key of the
 chain, over the whole transaction, and installs the key after it. The
+signature is WOTS+C, and the script engine verifies it. The
 sigscheme keeps its covenant ID, so the account that names it sees no
 change ([keys change, the account stays](../../../README.md#keys-change-the-account-stays)).
 
@@ -31,19 +32,25 @@ input. That hash covers every input by its outpoint and every output of
 the transaction. The script takes it from the engine with `OpSigHash`,
 so a witness carries no hash
 ([`m` is the transaction](docs/protocol.md#m-is-the-transaction)).
-`OpSigHash` is an opcode of Rusty Kaspa's branch `pq`. No release of
-Kaspa holds it, and only testnet 14 activates it
+
+The signature over that message is WOTS+C, a hash-based one-time
+signature of 1,728 bytes. The witness carries it beside the one-time
+public key, the engine verifies it with `OpWotsC`, and the script checks
+that the guard commits to that key
+([the one-time signature](docs/protocol.md#the-one-time-signature)).
+
+`OpSigHash` and `OpWotsC` are opcodes of Rusty Kaspa's branch `pq`. No
+release of Kaspa holds them, and only testnet 14 activates them
 ([building](../../../docs/building.md#pinned-versions)).
 
-![What one spend checks: m is the transaction, the five words of the message, the one-time signature over them, and the successor](docs/images/signature.svg)
+![What one spend checks: m is the transaction, the five words of the message, the one-time signature over them, which the engine verifies, and the successor](docs/images/signature.svg)
 
 So one signature covers the whole transaction, as
 [the controller decides](../../../README.md#the-controller-decides)
 requires. Nobody can change a signed transaction or add to it, and the
 fee is fixed when the owner signs. Tokens need no rule of their own: a
 token output is an output, signed with its covenant binding.
-[The protocol](docs/protocol.md) gives every byte and the origin of the
-one-time signature in kaspa-ots-chain.
+[The protocol](docs/protocol.md) gives every byte.
 
 ### A key signs once
 
@@ -112,13 +119,13 @@ prints it.
 
 | The reference payment | Measured |
 | --- | ---: |
-| Script of the sigscheme | 6,469 bytes |
-| Witness of the sigscheme's input | 8,598 bytes |
-| Script units of the sigscheme | 175,827 |
-| Transaction | 9,292 bytes |
-| Compute / transient / storage mass | 12,462 / 37,168 / 2,631 |
-| Relay fee floor | 1,858,400 sompi |
-| Transactions per block, by mass alone | 26 |
+| Script of the sigscheme | 241 bytes |
+| Witness of the sigscheme's input | 2,049 bytes |
+| Script units of the sigscheme | 119,215 |
+| Transaction | 2,743 bytes |
+| Compute / transient / storage mass | 5,313 / 10,972 / 2,631 |
+| Relay fee floor | 548,600 sompi |
+| Transactions per block, by mass alone | 91 |
 
 [kaa-core-account](../../../core/account/README.md#what-it-costs) says what script
 units are. [Costs](docs/costs.md) has more coins, more payees, tokens,
@@ -155,9 +162,8 @@ assumed and what is not verified.
 | Path | What it holds |
 | --- | --- |
 | [`contracts/sigscheme.ag`](contracts/sigscheme.ag) | The script: the actor `SigScheme` and its one entry, `authorize`. |
-| [`contracts/ots.ag`](contracts/ots.ag) | The verifier of the one-time signature and each tagged hash a script computes, as functions other crates can import. |
 | [`contracts/generated/`](contracts/generated) | The Silverscript the pinned compiler produces, checked in. `KAA_UPDATE_GENERATED=1 cargo test -p kaa-examples-sigscheme-ots --test generated` rewrites it. |
-| [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature: verifier and tags, and the signing key and the signature, one file each. |
+| [`src/one_time_signature.rs`](src/one_time_signature.rs), [`src/one_time_signature/`](src/one_time_signature) | The one-time signature in the format `OpWotsC` verifies: the tags, and the signing key and the signature, one file each. |
 | [`src/spend_message.rs`](src/spend_message.rs) | The signed message, `SpendMessage`. |
 | [`src/ots.rs`](src/ots.rs) | `Ots`: what the sigscheme holds and what it adds to the devkit's `Spend`. |
 | [`src/wallet.rs`](src/wallet.rs), [`src/wallet/`](src/wallet) | `Wallet`, the signing journal. |
@@ -170,10 +176,10 @@ assumed and what is not verified.
 | [`tests/path.rs`](tests/path.rs) | The sigscheme behind policies it does not know. |
 | [`tests/tokens.rs`](tests/tokens.rs) | KCC-20 tokens beside KAS under one signature. |
 | [`tests/bounds.rs`](tests/bounds.rs) | Large spends, with no bound on inputs or outputs. |
-| [`tests/tags.rs`](tests/tags.rs) | The tags in Rust, in `ots.ag` and in the script. |
+| [`tests/tags.rs`](tests/tags.rs) | The tags in Rust and in the script. |
 | [`tests/wallet_journal.rs`](tests/wallet_journal.rs) | The signing journal. |
-| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and the checks the compiler emits. |
-| [`tests/common/`](tests/common/mod.rs), [`tests/contracts/`](tests/contracts) | The fixtures: `pass.ag`, a policy that names one output and has no rule about the account, and `hashes.ag`, which runs the functions of `ots.ag`. Never name `pass.ag`'s policy in a real account. |
+| [`tests/generated.rs`](tests/generated.rs) | The checked-in Silverscript, the script's size and the opcodes the compiler emits. |
+| [`tests/common/`](tests/common/mod.rs), [`tests/contracts/`](tests/contracts) | The fixtures, among them `pass.ag`, a policy that names one output and has no rule about the account. Never name it in a real account. |
 | [`docs/protocol.md`](docs/protocol.md) | The one-time signature, the key chain, the witness, the signed bytes and the binding to the engine's signing hash. |
 | [`docs/wallet.md`](docs/wallet.md) | The signing journal. |
 | [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |

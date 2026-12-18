@@ -127,7 +127,7 @@ this sigscheme in its place:
 The witness is the caller reference, the signature, the next key, the
 entry's dispatch tag and the script, each with its push, so replacing
 the key costs nothing extra. The same payment with the
-one-time-signature sigscheme is 9,292 bytes. The masses use the pinned
+one-time-signature sigscheme is 2,743 bytes. The masses use the pinned
 mainnet parameters, and nothing was submitted to a node.
 `cargo test -p kaa-examples-sigscheme-schnorr --test costs -- --nocapture`
 prints every number.

@@ -35,8 +35,9 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     );
     let message = plan.message(&kit).unwrap().bytes().unwrap();
     let signature = chain.key(0).sign(&message);
-    // The library's own verifier takes the signature.
-    assert!(signature.verify(chain.key(0).public_key(), &message));
+    // The library's own verifier takes the signature, under the key the chain holds.
+    assert_eq!(signature.public_key, chain.key(0).public_key());
+    assert!(signature.verify(&message));
 
     let tx = plan.prove(&kit, &signature).unwrap();
     let units = tx.execute(&plan.entries()).unwrap();
