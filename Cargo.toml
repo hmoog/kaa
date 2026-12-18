@@ -26,7 +26,7 @@ resolver = "3"
   [workspace.package]
   edition      = "2024"
   publish      = false
-  rust-version = "1.94.0"
+  rust-version = "1.95.0"
   version      = "0.1.0"
   # kaa-examples-sigscheme-ots does not take this: it holds copies of kaspa-ots-chain,
   # which carries no license (see the README).
@@ -45,14 +45,14 @@ resolver = "3"
   argent-runtime = { path = "upstream/argent/crates/argent-runtime" }
 
   # The Kaspa crate versions are pinned exactly.
-  kaspa-addresses      = "=2.1.0"
-  kaspa-consensus-core = "=2.1.0"
+  kaspa-addresses      = "=2.3.0"
+  kaspa-consensus-core = "=2.3.0"
   # Without `std`: Blake2b for P2SH, and zerocopy's traits, as an account and an address hold a
   # hash in place.
-  kaspa-hashes          = { version = "=2.1.1", default-features = false, features = ["zerocopy"] }
-  kaspa-txscript        = "=2.2.0"
-  kaspa-txscript-errors = "=2.1.0"
-  silverscript-abi      = "=1.0.2"
+  kaspa-hashes          = { version = "=2.3.0", default-features = false, features = ["zerocopy"] }
+  kaspa-txscript        = "=2.3.0"
+  kaspa-txscript-errors = "=2.3.0"
+  silverscript-abi      = "=1.0.3"
 
   blake3     = "1.8.5"
   getrandom  = "0.2"

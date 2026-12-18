@@ -75,7 +75,7 @@ signing hash, with `m` and a helper signature in every witness, 98 bytes
 with their pushes, and an [argument](protocol.md#the-argument) for why
 that binds. An opcode that pushed the transaction ID, or the signing
 hash, would let the script put it into the message itself: no `m`, no
-helper signature and no argument. In `kaspa-consensus-core` 2.1.0 the
+helper signature and no argument. In `kaspa-consensus-core` 2.3.0 the
 transaction ID leaves out the signature scripts, the compute budgets and
 the storage mass commitment, and covers no input amount. It is a change
 to consensus, which KAA does not make.

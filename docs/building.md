@@ -37,14 +37,13 @@ request and every push to `main`.
 
 | Dependency | Version |
 | --- | --- |
-| Argent, compiler and runtime | submodule `upstream/argent`, commit `427df7f` of `github.com/argent-lang/argent` |
+| Argent, compiler and runtime | submodule `upstream/argent`, commit `3920434` of `github.com/hmoog/argent`: commit `0c688a1` of `github.com/argent-lang/argent` with `TxBuilder::build_unsigned` added |
 | KCC-20 reference token, tests and walkthroughs only | submodule `upstream/kcc20-reference`, commit `27f8403` of `github.com/argent-lang/kcc20-reference` |
-| `kaspa-consensus-core`, `kaspa-addresses`, `kaspa-txscript-errors` | `=2.1.0` |
-| `kaspa-txscript` | `=2.2.0` |
-| `silverscript-abi` | `=1.0.2` |
+| `kaspa-consensus-core`, `kaspa-addresses`, `kaspa-hashes`, `kaspa-txscript`, `kaspa-txscript-errors` | `=2.3.0` |
+| `silverscript-abi` | `=1.0.3` |
 | `blake3` | `1.8.5` |
 | `secp256k1` | `0.29` |
-| Rust | 1.94.0 or later, edition 2024 |
+| Rust | 1.95.0 or later, edition 2024 |
 
 Versions are set once in the [workspace manifest](../Cargo.toml), and
 `Cargo.lock` is checked in. A test in each crate with an Argent script
