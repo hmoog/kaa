@@ -271,11 +271,12 @@ impl Wallet {
     /// no next key and needs a replacement: the head of a fresh wallet for another chain, nonzero
     /// and not a guard of this wallet. A replacement is refused for every other key.
     pub fn next_guard(&self, guard: Word, replacement: Option<Word>) -> Result<Word> {
-        match (self.slot(guard)?, replacement) {
-            (1, None) => Err(Error::NeedsReplacement),
-            (1, Some(head)) => self.check_successor(1, head).map(|()| head),
-            (_, Some(_)) => Err(Error::NoReplacement),
-            (slot, None) => Ok(self.following(slot)),
+        let slot = self.slot(guard)?;
+        match (self.following(slot), replacement) {
+            (None, None) => Err(Error::NeedsReplacement),
+            (None, Some(head)) => self.check_successor(slot, head).map(|()| head),
+            (Some(_), Some(_)) => Err(Error::NoReplacement),
+            (Some(next), None) => Ok(next),
         }
     }
 
@@ -366,10 +367,10 @@ impl Wallet {
             .ok_or(Error::NoKey)
     }
 
-    /// The guard that follows the one of `slot` in the chain: that of the slot below, and zero for
-    /// slot 1, which is the last.
-    fn following(&self, slot: u32) -> Word {
-        if slot == 1 { Self::ZERO } else { self.guards[slot as usize - 2] }
+    /// The guard that follows the one of `slot` in the chain: that of the slot below. Slot 1 holds
+    /// the last key, which none follows.
+    fn following(&self, slot: u32) -> Option<Word> {
+        self.guards.get((slot as usize).checked_sub(2)?).copied()
     }
 
     /// Where the record of `slot` starts in the file.
@@ -446,15 +447,14 @@ impl Wallet {
     /// Refuses every successor but the one the key of `slot` may sign: the next guard of its own
     /// chain, or for the last key a nonzero guard this wallet has never held.
     fn check_successor(&self, slot: u32, next_guard: Word) -> Result<()> {
-        if slot == 1 {
+        match self.following(slot) {
+            Some(following) if next_guard != following => Err(Error::NotNextGuard),
             // Reinstalling one of this wallet's guards would ask a key to sign twice.
-            if next_guard == Self::ZERO || self.guards.contains(&next_guard) {
-                return Err(Error::ReplacementNotNew);
+            None if next_guard == Self::ZERO || self.guards.contains(&next_guard) => {
+                Err(Error::ReplacementNotNew)
             }
-        } else if next_guard != self.following(slot) {
-            return Err(Error::NotNextGuard);
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     /// Whether the key before `slot` has signed.
