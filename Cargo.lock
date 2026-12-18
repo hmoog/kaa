@@ -1740,7 +1740,8 @@ dependencies = [
  "kaa-core-account",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
- "kaa-examples-sigscheme-ots",
+ "kaa-examples-sigscheme-ots-contract",
+ "kaa-examples-sigscheme-ots-wallet",
  "kaa-testing",
  "kaspa-addresses",
  "kaspa-consensus-core",
@@ -1750,10 +1751,46 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-examples-sigscheme-ots"
+name = "kaa-examples-sigscheme-ots-contract"
 version = "0.1.0"
 dependencies = [
  "argent",
+ "argent-runtime",
+ "blake3",
+ "kaa-core-account",
+ "kaa-devkit-argent",
+ "kaa-devkit-wallet",
+ "kaa-examples-sigscheme-ots-testing",
+ "kaa-examples-sigscheme-ots-wallet",
+ "kaa-testing",
+ "kaspa-addresses",
+ "kaspa-consensus-core",
+ "kaspa-txscript",
+ "kaspa-txscript-errors",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kaa-examples-sigscheme-ots-testing"
+version = "0.1.0"
+dependencies = [
+ "argent-runtime",
+ "kaa-core-account",
+ "kaa-devkit-argent",
+ "kaa-devkit-wallet",
+ "kaa-examples-sigscheme-ots-contract",
+ "kaa-examples-sigscheme-ots-wallet",
+ "kaa-testing",
+ "kaspa-consensus-core",
+ "kaspa-txscript-errors",
+ "tempfile",
+]
+
+[[package]]
+name = "kaa-examples-sigscheme-ots-wallet"
+version = "0.1.0"
+dependencies = [
  "argent-runtime",
  "blake3",
  "getrandom 0.2.17",
@@ -1761,11 +1798,11 @@ dependencies = [
  "kaa-core-account",
  "kaa-devkit-argent",
  "kaa-devkit-wallet",
+ "kaa-examples-sigscheme-ots-contract",
+ "kaa-examples-sigscheme-ots-testing",
  "kaa-testing",
  "kaspa-addresses",
  "kaspa-consensus-core",
- "kaspa-txscript",
- "kaspa-txscript-errors",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",

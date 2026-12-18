@@ -4,8 +4,8 @@
 //! only because the result is the published program byte for byte. The `Spend` this library shares
 //! with the one-time-signature library lays the token inputs after the coins and the token outputs
 //! after the other outputs, and the controller's one signature covers them like every other input
-//! and output. `examples/sigscheme/ots/tests/tokens.rs` tries the ways around that signature. This
-//! file shows that the masked Schnorr library builds the same spends.
+//! and output. `examples/sigscheme/ots/contract/tests/tokens.rs` tries the ways around that
+//! signature. This file shows that the masked Schnorr library builds the same spends.
 //!
 //! Every transaction runs in Rusty Kaspa's script engine, the token's own script included. Nothing
 //! is submitted anywhere. Every key is a public test value.

@@ -320,7 +320,7 @@ bytes of the reference to its caller.
 | Point | Where |
 | --- | --- |
 | The one-time-signature sigscheme takes the transaction's signing hash with `OpSigHash` and has the engine verify its signature with `OpWotsC`, two opcodes of Rusty Kaspa's branch `pq`. No release of Kaspa holds them and only testnet 14 activates them: on any other network the script fails, and a sigscheme opened there cannot be spent. | [The opcodes of the branch `pq`](examples/sigscheme/ots/docs/open-questions.md#7-the-opcodes-of-the-branch-pq) |
-| The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The wallet](examples/sigscheme/ots/docs/wallet.md#what-it-does-not) |
+| The signing journal of a one-time-signature sigscheme must never be restored from an older copy or run twice. | [The signing journal](examples/sigscheme/ots/docs/journal.md#what-it-does-not) |
 | The recovery controller of the last level holds the account, with no delay and no veto, and the spend controller of every level spends what the account holds. | [kaa-examples-policy-recovery](examples/policy/recovery/README.md#limits) |
 
 The open questions of a signature scheme start with

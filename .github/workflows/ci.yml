@@ -82,6 +82,6 @@ jobs:
       - name: Walkthroughs
         if: ${{ !cancelled() }}
         run: |
-          cargo run -p kaa-examples-sigscheme-ots --example demo
-          cargo run -p kaa-examples-sigscheme-ots --example bench
+          cargo run -p kaa-examples-sigscheme-ots-wallet --example demo
+          cargo run -p kaa-examples-sigscheme-ots-contract --example bench
           cargo run -p kaa-examples-policy-recovery --example chain

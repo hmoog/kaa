@@ -3,8 +3,8 @@
 # One workspace: the scripts under core/, the kit to build on them under
 # devkit/, example sigschemes and policies under examples/, and what the tests
 # share under testing/. A package is kaa- and its folder path:
-# kaa-core-account is core/account/, kaa-examples-sigscheme-ots is
-# examples/sigscheme/ots/, kaa-testing is testing/.
+# kaa-core-account is core/account/, kaa-examples-sigscheme-ots-wallet is
+# examples/sigscheme/ots/wallet/, kaa-testing is testing/.
 #
 # The projects under upstream/ are git submodules at pinned commits and no
 # members of this workspace. Argent is a path dependency.
@@ -15,7 +15,9 @@ members = [
   "core/account",
   "devkit/wallet",
   "devkit/argent",
-  "examples/sigscheme/ots",
+  "examples/sigscheme/ots/contract",
+  "examples/sigscheme/ots/wallet",
+  "examples/sigscheme/ots/testing",
   "examples/policy/recovery",
   "examples/sigscheme/schnorr",
   "examples/sigscheme/schnorr-masked",
@@ -28,18 +30,20 @@ resolver = "3"
   publish      = false
   rust-version = "1.95.0"
   version      = "0.1.0"
-  # kaa-examples-sigscheme-ots does not take this: it holds copies of kaspa-ots-chain,
+  # The crates under examples/sigscheme/ots/ do not take this: they hold copies of kaspa-ots-chain,
   # which carries no license (see the README).
   license = "0BSD"
 
   [workspace.dependencies]
-  kaa-core-account             = { path = "core/account" }
-  kaa-core-txscript            = { path = "core/txscript" }
-  kaa-devkit-argent            = { path = "devkit/argent" }
-  kaa-devkit-wallet            = { path = "devkit/wallet" }
-  kaa-examples-policy-recovery = { path = "examples/policy/recovery" }
-  kaa-examples-sigscheme-ots   = { path = "examples/sigscheme/ots" }
-  kaa-testing                  = { path = "testing" }
+  kaa-core-account                    = { path = "core/account" }
+  kaa-core-txscript                   = { path = "core/txscript" }
+  kaa-devkit-argent                   = { path = "devkit/argent" }
+  kaa-devkit-wallet                   = { path = "devkit/wallet" }
+  kaa-examples-policy-recovery        = { path = "examples/policy/recovery" }
+  kaa-examples-sigscheme-ots-contract = { path = "examples/sigscheme/ots/contract" }
+  kaa-examples-sigscheme-ots-testing  = { path = "examples/sigscheme/ots/testing" }
+  kaa-examples-sigscheme-ots-wallet   = { path = "examples/sigscheme/ots/wallet" }
+  kaa-testing                         = { path = "testing" }
 
   argent         = { path = "upstream/argent" }
   argent-runtime = { path = "upstream/argent/crates/argent-runtime" }

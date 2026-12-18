@@ -37,7 +37,7 @@ one, and what the journal stores to rebuild it.
 ## 4. Backups and several devices
 
 The journal is one file. It cannot tell a restored older copy, or a
-second copy, from itself ([the journal](wallet.md#what-it-does-not)).
+second copy, from itself ([the journal](journal.md#what-it-does-not)).
 Anything better needs state outside the file. The chain shows which public key
 is live, but not which messages a key has signed off chain. A key chain
 named for recovery makes this harder: its journal is used rarely and must

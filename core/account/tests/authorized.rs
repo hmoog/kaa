@@ -404,7 +404,7 @@ fn the_compiler_requires_one_authorized_output_and_makes_it_the_successor() {
         names,
         [
             "examples/policy/recovery/contracts/generated/Policy.sil",
-            "examples/sigscheme/ots/contracts/generated/SigScheme.sil",
+            "examples/sigscheme/ots/contract/contracts/generated/SigScheme.sil",
             "examples/sigscheme/schnorr-masked/contracts/generated/SigScheme.sil",
             "examples/sigscheme/schnorr/contracts/generated/SigScheme.sil",
         ]

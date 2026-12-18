@@ -147,7 +147,7 @@ recovery policy to that spend as a `Policy`.
    the account.
 
 ```rust
-// policy, signing: the compiled apps of this crate and of kaa-examples-sigscheme-ots
+// policy, signing: the compiled apps of this crate and of kaa-examples-sigscheme-ots-contract
 // level1, level2: two levels of a chain, each a Live<Recoverable>; the account names level 1
 // next: the Recoverable level 1 holds after the repair
 let kit = Kit::new(&[&policy, &signing])?;
@@ -155,7 +155,7 @@ let payment = vec![level1.spend_policy(&kit)?];
 let fallback = vec![level1.recovery_policy(&kit, &level1.state)?, level2.spend_policy(&kit)?];
 let repair = vec![level1.recovery_policy(&kit, &next)?, level2.recovery_policy(&kit, &level2.state)?];
 
-// signer, wallet: level 1's spend controller and its journal, as in kaa-examples-sigscheme-ots
+// signer, wallet: level 1's spend controller and its journal, as in kaa-examples-sigscheme-ots-wallet
 let spend = Spend::new(&account, &signer, wallet.next(&signer.state)?).path(payment).coins(coins);
 // `fallback` is signed by level 2's spend controller, `repair` by its recovery controller.
 ```

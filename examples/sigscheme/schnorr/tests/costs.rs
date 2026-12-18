@@ -1,6 +1,6 @@
 //! What the benchmark's reference payment costs with this controller.
 //!
-//! The payment is the one `examples/sigscheme/ots/examples/bench.rs` measures for the
+//! The payment is the one `examples/sigscheme/ots/contract/examples/bench.rs` measures for the
 //! one-time-signature sigscheme, with this controller in its place: the account and the controller
 //! hold 20 KAS each, the account holds one coin of 100 KAS, 60 KAS go to a payee and the rest, less
 //! a fee of 5,000,000 sompi, back to the account's address. The account names the controller

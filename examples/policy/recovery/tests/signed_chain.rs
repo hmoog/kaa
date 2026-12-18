@@ -3,7 +3,7 @@
 //! A recovery controller with a recovery of its own is another recovery policy: it names the key
 //! chain that speaks for it and the next controller down. `tests/chain.rs` shows such chains with a
 //! fixture that checks nothing in place of every key. Here every slot has a key chain of
-//! kaa-examples-sigscheme-ots, and one signature covers the whole transaction.
+//! kaa-examples-sigscheme-ots-contract, and one signature covers the whole transaction.
 //!
 //! Three levels are chained, and the last names a fourth key chain for recovery. The key chain of
 //! each level pays: every level above it takes its recovery path and comes back as it was. None of
@@ -28,7 +28,7 @@ use kaa_core_account::Account;
 use kaa_devkit_argent::{Error as DevkitError, Kit, LiveExt};
 use kaa_devkit_wallet::{Coin, Live, Policy};
 use kaa_examples_policy_recovery::{Recoverable, Recovery};
-use kaa_examples_sigscheme_ots::Ots;
+use kaa_examples_sigscheme_ots_contract::Ots;
 use kaspa_consensus_core::{
     mass::transaction_estimated_serialized_size,
     tx::{Transaction, UtxoEntry},

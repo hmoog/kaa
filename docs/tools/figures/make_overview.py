@@ -123,7 +123,7 @@ f.line([(715, 140), (715, 168)])
 f.box(80, 168, 330, 76, "sigscheme", "Sigscheme", ["checks a signature", "names no other controller"])
 f.box(550, 168, 330, 76, "policy", "Policy", ["names other controllers", "checks no signature"])
 leaves = [
-    (100, "sigscheme", [("One-time signatures", "kaa-examples-sigscheme-ots"), ("Schnorr", "kaa-examples-sigscheme-schnorr"),
+    (100, "sigscheme", [("One-time signatures", "kaa-examples-sigscheme-ots-contract"), ("Schnorr", "kaa-examples-sigscheme-schnorr"),
                         ("Masked Schnorr", "kaa-examples-sigscheme-schnorr-masked")]),
     (570, "policy", [("Recovery policy", "kaa-examples-policy-recovery")]),
 ]
