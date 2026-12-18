@@ -28,7 +28,7 @@ only.
 | [`src/key_transfer.rs`](src/key_transfer.rs) | `key_transfer` and `key_transfer_with`: an ordinary transfer of the reference token by a key holder, paid by an ordinary coin. |
 | [`src/transfers.rs`](src/transfers.rs) | The transfers of one transaction: the token outputs they create (`tokens_created`), the token coins they spend (`token_coins`), and `left_over`, what remains of a coin of 10 KAS that pays for one. |
 | [`src/contracts_test_ext.rs`](src/contracts_test_ext.rs) | `ContractsTestExt`: an edited copy of a crate's Argent sources, compiled. |
-| [`src/silverscript.rs`](src/silverscript.rs) | `assert_silverscript_current`: the Silverscript in a crate's `contracts/generated` is what the compiler writes for its contracts, and nothing else lives there. |
+| [`src/silverscript.rs`](src/silverscript.rs) | `assert_silverscript_current`: the Silverscript in a crate's `contracts/generated` is what the compiler writes for its contracts, and nothing else lives there. Where a file is missing or differs, the failure prints what the compiler writes for it, so the file can be taken from the output of a run (`a_missing_or_stale_file_is_reported_with_what_the_compiler_writes`). |
 
 Every key and coin here is a public test value. Never use one with real
 funds.

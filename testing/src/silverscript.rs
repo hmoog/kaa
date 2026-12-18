@@ -8,6 +8,9 @@ use kaa_devkit_argent::Contracts;
 /// writes for them: the Silverscript of each contract of the app, byte for byte, in the files
 /// `names`, and nothing else. With the environment variable `KAA_UPDATE_GENERATED` set, the files
 /// are written first.
+///
+/// The panic for files that are missing or differ holds what the compiler writes for each: its
+/// text as it is, between a line that names the file and the line `----- end -----`.
 pub fn assert_silverscript_current(contracts: &Contracts, names: &[&str]) {
     let build = tempfile::tempdir().unwrap();
     let compiled = contracts.compile(build.path()).unwrap();
@@ -15,6 +18,7 @@ pub fn assert_silverscript_current(contracts: &Contracts, names: &[&str]) {
     let generated = Path::new(contracts.folder).join("generated");
     let update = std::env::var_os("KAA_UPDATE_GENERATED").is_some();
     let mut fresh = Vec::new();
+    let mut stale = Vec::new();
     for contract in compiled.sil_abi.contracts.keys() {
         let name = format!("{contract}.sil");
         let text = fs::read_to_string(written.join("sil").join(&name)).unwrap();
@@ -23,12 +27,16 @@ pub fn assert_silverscript_current(contracts: &Contracts, names: &[&str]) {
             fs::create_dir_all(&generated).unwrap();
             fs::write(&path, &text).unwrap();
         }
-        let stored = fs::read_to_string(&path).unwrap_or_else(|_| {
-            panic!("{} is missing: rerun with KAA_UPDATE_GENERATED=1", path.display())
-        });
-        assert!(stored == text, "{} is stale: rerun with KAA_UPDATE_GENERATED=1", path.display());
+        if fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            stale.push(format!("----- {} -----\n{text}----- end -----", path.display()));
+        }
         fresh.push(name);
     }
+    assert!(
+        stale.is_empty(),
+        "missing or stale: rerun with KAA_UPDATE_GENERATED=1, or write each file as the compiler gives it\n{}",
+        stale.join("\n")
+    );
     assert_eq!(fresh, names);
 
     // Nothing else lives there.
