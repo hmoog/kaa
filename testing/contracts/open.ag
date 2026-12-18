@@ -1,22 +1,17 @@
-// A test fixture. NEVER name an output of this script in a real account.
+// A test fixture. NEVER name it in a real account.
 //
-// The open controller checks nothing: anyone can spend it, so anyone can
-// spend an account that names it, and everything the account holds. The
-// framework's own tests use it for exactly that reason. Whatever still
-// holds with an open controller is enforced by the account and the address
-// alone. Whatever does not is the controller's to enforce.
-//
-// It keeps the one rule every controller needs for its ID to keep meaning
-// one output: every spend emits exactly one successor with the same
-// script. It also keeps its own value, so that a fixture lasts a whole
-// test. Its entry takes the reference to its caller first, as every
-// controller's entry does, and answers every caller.
+// The open controller: it checks nothing, so anyone can spend it and whatever names it.
 
 state OpenState {
+    // Any 32 bytes, so that two open controllers have two scripts.
     byte[32] tag;
 }
 
 actor Open owns OpenState {
+    // Accepts every spend, and comes back as it was.
+    //
+    // `caller_ref` is the reference to the caller, which every controller's entry takes first. The
+    // entry does not read it.
     entry spend(byte[2] caller_ref) emits next: Open {
         require(next.value == self.value);
         become next <- self;

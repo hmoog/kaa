@@ -1,27 +1,18 @@
-// A test fixture: a policy that passes the question on. It names one other
-// controller and asks it what its own caller asks, the way an account asks
-// its controller: that controller is among the inputs, and its signature
-// script starts with the reference to this policy, which carries this
-// input's index and whether the caller is changed. It comes back as it
-// is, at any output.
+// A test fixture, not a shipped policy.
 //
-// It stands for any policy on the path between an account and the
-// one-time-signature sigscheme: this crate ships none. The tests put it
-// there to show that the sigscheme works behind a policy whose script
-// it has never seen.
-//
-// It has no rule about the account. So whoever opens the controller it
-// names decides everything, the account's successor included. A real
-// policy says what each of its paths may change, as
-// kaa-examples-policy-recovery-contract does.
-//
-// This is a test fixture, not a shipped policy.
+// A policy that passes the question on: it names one controller and asks it what its own caller
+// asks. It has no rule about the account.
 
 state PassState {
+    // The covenant ID of the controller it asks.
     cov_id named;
 }
 
 actor Pass owns PassState {
+    // Asks `named` about a spend if the caller is only spent and about a change otherwise, and
+    // comes back as it was.
+    //
+    // `caller_ref` is the reference to the caller.
     entry pass(byte[2] caller_ref) emits next: Pass {
         require(OpTxInputScriptSigSubstr(OpCovInputIdx(named, 0), 0, 3) == byte[](byte[1](0x02) + OpNum2Bin(2 * this.activeInputIndex + int(caller_ref) % 2, 2)));
         require(next.value == self.value);

@@ -1,20 +1,16 @@
-// A test fixture: the commitment to a key as the function
-// `key_commitment` of commitment.ag computes it, compared with
-// bytes handed in. The entry passes only if the function gives exactly
-// those bytes. tests/spend.rs hands in what the library, src/schnorr_masked.rs,
-// computes for the same key. So an entry that passes shows that the Rust
-// and the Argent function give the same bytes.
+// A test fixture, not a script of the crate.
 //
-// It comes back as it is. This is a test fixture, not a script of the
-// crate.
+// It runs `key_commitment` of commitment.ag against bytes handed in.
 
 import "../../commitment.ag";
 
 state CommitmentState {
+    // Nothing the entry reads.
     byte[32] unused;
 }
 
 actor Commitment owns CommitmentState {
+    // Accepts a spend only if the commitment to `key` is `expected`, and comes back as it was.
     entry commitment_is(byte[32] key, byte[32] expected) emits next: Commitment {
         require(key_commitment(key) == expected);
         require(next.value == self.value);

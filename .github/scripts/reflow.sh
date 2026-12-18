@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 #
-# Reflows the comments of the workspace's Rust files: joins the lines of each comment paragraph
-# into one and wraps it again at the comment width of .rustfmt.toml, then formats with
+# Reflows the comments of the workspace's Rust and Argent files: joins the lines of each comment
+# paragraph into one and wraps it again at the comment width of .rustfmt.toml, then formats with
 # ./.github/scripts/fmt.sh. Run it after rewording comments, or to bring comments wrapped by hand to the
 # width. Running it twice changes nothing the second time.
+#
+# An Argent file has the same `//` comments as a Rust file and the same width. No formatter knows
+# its code, so only its comments change.
 #
 # A paragraph ends where Markdown ends one: at a blank comment line. So a line break meant to stay
 # needs a blank comment line, or a list. Never joined: fenced code blocks, Markdown headings,
@@ -18,7 +21,7 @@
 # longer than the width.
 #
 # Usage:
-#   ./.github/scripts/reflow.sh            # reflow the tracked .rs files of the workspace
+#   ./.github/scripts/reflow.sh            # reflow the tracked .rs and .ag files of the workspace
 #   ./.github/scripts/reflow.sh FILE...    # reflow only these files
 #
 set -euo pipefail
@@ -29,7 +32,9 @@ cd "$ROOT"
 if [ "$#" -gt 0 ]; then
   files=("$@")
 else
-  mapfile -t files < <(git ls-files 'core/*.rs' 'devkit/*.rs' 'examples/*.rs' 'testing/*.rs')
+  mapfile -t files < <(git ls-files \
+    'core/*.rs' 'devkit/*.rs' 'examples/*.rs' 'testing/*.rs' \
+    'core/*.ag' 'devkit/*.ag' 'examples/*.ag' 'testing/*.ag')
 fi
 
 read -r -d '' REFLOW <<'PY' || true
