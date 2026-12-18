@@ -72,11 +72,13 @@ A wallet follows this flow:
    `next` is what the sigscheme holds afterwards: the same key, or a new
    one that replaces it. `coins` and `transfers` add what the spend
    takes. `TxContextExt::spend` lays the spend into an Argent `TxContext`
-   with the key that signs, the caller's `Keypair` (the crate holds no
-   key), and the caller adds the payees and the change to that context.
-   `Kit::assemble_relayable` builds the transaction, in which the spend
-   checks it and signs, and runs it. `successors` gives the account and
-   the sigscheme afterwards.
+   and leaves the witness of the sigscheme open, and the caller adds the
+   payees and the change to that context. `Spend::message` checks the
+   transaction and gives what the key signs, `Schnorr::sign` signs it
+   with the caller's `Keypair` (the crate holds no key), and
+   `TxContextExt::signature` puts the signature into the witness.
+   `Kit::assemble_relayable` builds the transaction and runs it.
+   `successors` gives the account and the sigscheme afterwards.
 3. **Change the controller.** `change_controller` points the account at
    another controller. The key approves that like any other part of the
    spend. `close` ends the account for good instead, and the transaction
@@ -100,13 +102,14 @@ let controller = state.verify_genesis(&kit, &opening)?;
 
 // `account` is the opened account that names `controller.id`.
 let spend = Spend::new(&account, &controller, state).coins(coins);
-// The key signs when the transaction is built: 64 bytes, the same for the same transaction.
 let context = TxContext::new()
-    .spend(&kit, &spend, &keypair)?
+    .spend(&kit, &spend)?
     .output(payee, None, amount)
     .change(account.id, fee)?;
-// Checks, signs, runs every input, checks the relay fee floor.
-let tx = kit.assemble_relayable(&context)?;
+// Every check of the transaction, then 64 bytes, the same for the same transaction.
+let signature = Schnorr::sign(&keypair, &spend.message(&kit, &context)?)?;
+// Runs every input, checks the relay fee floor.
+let tx = kit.assemble_relayable(&context.signature(&spend, &signature)?)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

@@ -77,19 +77,11 @@ pub enum Error {
     #[error("slot already bound to a different message")]
     Bound,
 
-    /// The key is free, and no transaction is being built that would bind it.
+    /// The key is free: only a key bound to a message signs that message again.
     #[error(
         "the key is not bound to this message: Journal::authorize runs the transaction and binds it"
     )]
     Free,
-
-    /// A second message is to be signed in one transaction.
-    #[error("the journal signs one message in a transaction")]
-    OneMessage,
-
-    /// No spend of a transaction signed through the journal.
-    #[error("no spend of the transaction signs through this journal")]
-    NothingSigned,
 
     /// The key before this one in its chain has not signed.
     #[error("an earlier key of this chain has not signed yet")]

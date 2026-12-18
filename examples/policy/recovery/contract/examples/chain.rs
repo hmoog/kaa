@@ -83,7 +83,7 @@ impl Keys {
         Ok(Spend::new(account, &self.sigscheme, next).path(path).coins(vec![coin.clone()]))
     }
 
-    /// Have the journal build the transaction of `spend`, run it in the script engine and sign it.
+    /// Have the journal sign for `spend` in its transaction and run that in the script engine.
     /// `paid` goes to an ordinary script and the rest of the coin comes back at the account's
     /// address, less the fee. Returns the transaction and the entries it spends.
     fn authorize(
@@ -93,13 +93,14 @@ impl Keys {
         paid: u64,
     ) -> Result<(Transaction, Vec<UtxoEntry>)> {
         // The spend lays in the account, the path, this controller and the coin, and the successors
-        // of the first three. It signs through the journal when the transaction is built.
-        let mut context = TxContext::new().spend(kit, spend, &self.journal)?;
+        // of the first three. Its witness stays open for the journal.
+        let mut context = TxContext::new().spend(kit, spend)?;
         if paid > 0 {
             context = context.output(ScriptPublicKey::ordinary(), None, paid);
         }
         let context = context.change(spend.account.id, FEE)?;
-        Ok((self.journal.authorize(kit, &context)?.transaction, context.entries()))
+        let entries = context.entries();
+        Ok((self.journal.authorize(kit, spend, context)?.transaction, entries))
     }
 
     /// [`Keys::authorize`], and take the transaction as confirmed: this controller is one key on.

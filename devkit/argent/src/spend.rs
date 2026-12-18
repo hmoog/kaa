@@ -3,19 +3,23 @@
 //! A [`Spend`] is started ([`Spend::new`]) from the account, the sigscheme that signs and what that
 //! sigscheme holds afterwards. The caller adds the policies between the account and the sigscheme,
 //! the coins and the token transfers, and what the spend does to the account ([`AccountOperation`])
-//! if it does not keep it. [`TxContextExt::spend`] lays the spend into an Argent [`TxContext`],
-//! before, between or after whatever else the transaction holds, with the key that signs.
-//! [`Kit::assemble`] or [`Kit::assemble_relayable`] builds the transaction, and the spend signs
-//! while it is built: every check of the library runs on that transaction, and only then does the
-//! key sign. A signing library signs only a transaction in which every covenant among the inputs is
-//! one the spend spends. [`Spend::message`] gives the same message beforehand, for a signer that
-//! wants to see it first.
+//! if it does not keep it. A transaction with a spend is made in three steps:
+//!
+//! 1. [`TxContextExt::spend`] lays the spend into an Argent [`TxContext`], before, between or after
+//!    whatever else the transaction holds, and leaves the sigscheme's witness open.
+//! 2. [`Spend::message`] runs every check of the library on that transaction and gives what the
+//!    sigscheme's key signs for it. The key signs.
+//! 3. [`TxContextExt::signature`] puts the signature into the witness, and [`Kit::assemble`] or
+//!    [`Kit::assemble_relayable`] builds the transaction and runs every input.
+//!
+//! The checks refuse a transaction in which a covenant among the inputs is not one the spend
+//! spends: the signature covers the whole transaction.
 //!
 //! What differs from one sigscheme to another is the [`SigScheme`] trait: what its key signs, given
 //! the engine's signing hash of its input, how it signs, the arguments of its witness, and what it
 //! refuses beyond the checks here.
 
-use argent_runtime::{ArgValue, EntryArgs, EntryCall, TxContext, args};
+use argent_runtime::{ContextInput, EntryArgs, EntryCall, TxContext, args};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy, TransactionExt, Word};
 use kaspa_consensus_core::{
@@ -171,27 +175,24 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// What the signing controller's key signs for this spend in the transaction `context`
-    /// describes, after every check of the spend and of the transaction.
+    /// describes, after every check of the spend and of the transaction. `context` holds the spend
+    /// ([`TxContextExt::spend`]).
     pub fn message(&self, kit: &Kit<'_>, context: &TxContext<'_>) -> Result<S::Message> {
         self.check(kit)?;
         S::message(self, self.checked(kit, &kit.build_unsigned(context)?)?)
     }
 
-    /// [`TxContextExt::spend_with`] of this spend on `context`.
+    /// [`TxContextExt::spend`] of this spend on `context`.
     pub(crate) fn append<'a>(
         &self,
         mut context: TxContext<'a>,
-        kit: &'a Kit<'_>,
-        sign: impl Fn(&S::Message) -> Result<S::Signature> + 'a,
-    ) -> Result<TxContext<'a>>
-    where
-        Self: 'a,
-    {
+        kit: &Kit<'_>,
+    ) -> Result<TxContext<'a>> {
         self.check(kit)?;
         let mut changed = self.changes_account()?;
         context = context.account(&self.account, self.account_operation)?;
         for policy in &self.path {
-            let caller_ref = Self::caller_ref(&context, changed)?;
+            let caller_ref = Self::caller_ref(context.inputs.len() - 1, changed)?;
             changed |= policy.changed;
             let successor = policy.successor_output(context.inputs.len())?;
             context = context
@@ -203,22 +204,17 @@ impl<S: SigScheme> Spend<S> {
                 )
                 .output(successor.script_public_key, successor.covenant, successor.value);
         }
-        let caller_ref = Self::caller_ref(&context, changed)?;
+        // The sigscheme's caller is the input before it, and a reference reaches that input.
+        Self::caller_ref(context.inputs.len() - 1, changed)?;
         let index = u16::try_from(context.inputs.len())?;
         let sigscheme = &self.sigscheme.coin;
-        let spend = self.clone();
-        let call = EntryCall {
-            name: S::ENTRY.into(),
-            // The runtime calls this with the transaction it builds, before any witness is in it.
-            args: EntryArgs::WithTransaction(Box::new(move |unsigned, _| {
-                Ok(spend.signed(kit, unsigned, &caller_ref, &sign)?)
-            })),
-        };
+        // The witness is open until `attach` writes it.
+        let open = EntryCall::new(S::ENTRY).try_args_with(|_, _| Err(Error::Unsigned));
         context = context
             .actor_input(
                 S::ACTOR,
                 self.sigscheme.state.values(),
-                call,
+                open,
                 sigscheme.outpoint,
                 sigscheme.utxo.clone(),
                 0,
@@ -239,6 +235,32 @@ impl<S: SigScheme> Spend<S> {
         Ok(context)
     }
 
+    /// [`TxContextExt::signature`] of this spend on `context`.
+    pub(crate) fn attach<'a>(
+        &self,
+        mut context: TxContext<'a>,
+        signature: &S::Signature,
+    ) -> Result<TxContext<'a>> {
+        let outpoint = self.sigscheme.coin.outpoint;
+        let laid_in =
+            context.inputs.iter_mut().enumerate().find_map(|(index, input)| match input {
+                ContextInput::Actor(actor) | ContextInput::UnboundActor(actor)
+                    if actor.outpoint == outpoint =>
+                {
+                    Some((index, actor))
+                }
+                _ => None,
+            });
+        let (index, actor) = laid_in.ok_or(kaa_devkit_wallet::Error::NotSpent(outpoint))?;
+        // The sigscheme's caller is the input before it: the account, or the last policy.
+        let caller = index.checked_sub(1).ok_or(Error::CallerRefRange)?;
+        let changed = self.changes_account()? || self.path.iter().any(|policy| policy.changed);
+        let mut arguments = args![Self::caller_ref(caller, changed)?.number()];
+        arguments.extend(S::arguments(self, signature)?);
+        actor.entry.args = EntryArgs::Static(arguments);
+        Ok(context)
+    }
+
     /// Whether the spend changes the account ([`Account::is_changed_by`]). Refused as
     /// [`Spend::next_account`] is.
     fn changes_account(&self) -> Result<bool> {
@@ -246,10 +268,10 @@ impl<S: SigScheme> Spend<S> {
         Ok(self.account.state.is_changed_by(self.account_operation))
     }
 
-    /// The reference to the last input of `context` as the caller of the controller laid in after
-    /// it, changed if `changed`: the account is changed, or a policy before that controller is.
-    fn caller_ref(context: &TxContext<'_>, changed: bool) -> Result<CallerRef> {
-        u16::try_from(context.inputs.len() - 1)
+    /// The reference to the input `caller` as the caller of the controller laid in after it,
+    /// changed if `changed`: the account is changed, or a policy before that controller is.
+    fn caller_ref(caller: usize, changed: bool) -> Result<CallerRef> {
+        u16::try_from(caller)
             .ok()
             .and_then(|index| CallerRef::new(index, changed))
             .ok_or(Error::CallerRefRange)
@@ -425,22 +447,5 @@ impl<S: SigScheme> Spend<S> {
         self.check_transaction(kit, tx, &entries)?;
         tx.fee(&entries)?;
         Ok(tx.signing_hash(&entries, tx.input_index(&self.sigscheme.coin.outpoint)?)?)
-    }
-
-    /// The arguments of the signing controller's witness in the transaction `unsigned`:
-    /// `caller_ref`, the reference to its caller, then what the sigscheme adds after every check of
-    /// that transaction, with the signature `sign` makes over what the key signs.
-    fn signed(
-        &self,
-        kit: &Kit<'_>,
-        unsigned: &MutableTransaction<Transaction>,
-        caller_ref: &CallerRef,
-        sign: &impl Fn(&S::Message) -> Result<S::Signature>,
-    ) -> Result<Vec<ArgValue>> {
-        let m = self.checked(kit, unsigned)?;
-        let signature = sign(&S::message(self, m)?)?;
-        let mut arguments = args![caller_ref.number()];
-        arguments.extend(S::arguments(self, &signature)?);
-        Ok(arguments)
     }
 }

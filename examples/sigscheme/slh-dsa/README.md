@@ -77,13 +77,14 @@ A wallet follows the flow of the
 [Schnorr sigscheme](../schnorr/README.md#using-it), with this key in
 its place: open the sigscheme and the account that names it, start a
 `Spend` with what the sigscheme holds afterwards, lay it into a
-transaction with the key that signs, and take the account and the
-sigscheme as `successors` returns them. Nothing is stored between two
-spends but those two outputs.
+transaction, sign what the spend gives to sign for that transaction,
+put the signature in, and take the account and the sigscheme as
+`successors` returns them. Nothing is stored between two spends but
+those two outputs.
 
 ```rust
 use argent_runtime::TxContext;
-use kaa_devkit_argent::{Controller, Kit, Spend, TxContextExt};
+use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend, TxContextExt};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 
 let app = SlhDsa::artifact()?;
@@ -94,13 +95,14 @@ let controller = state.verify_genesis(&kit, &opening)?;
 
 // `account` is the opened account that names `controller.id`.
 let spend = Spend::new(&account, &controller, state).coins(coins);
-// The key signs when the transaction is built: 7,856 bytes, the same for the same transaction.
 let context = TxContext::new()
-    .spend(&kit, &spend, &key)?
+    .spend(&kit, &spend)?
     .output(payee, None, amount)
     .change(account.id, fee)?;
-// Checks, signs, runs every input, checks the relay fee floor.
-let tx = kit.assemble_relayable(&context)?;
+// Every check of the transaction, then 7,856 bytes, the same for the same transaction.
+let signature = SlhDsa::sign(&key, &spend.message(&kit, &context)?)?;
+// Runs every input, checks the relay fee floor.
+let tx = kit.assemble_relayable(&context.signature(&spend, &signature)?)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

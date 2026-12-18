@@ -5,12 +5,10 @@
 //! the coin input 2. Every transaction runs in Rusty Kaspa's script engine with covenant rules on.
 //! That is local execution, not acceptance by a node. Every key is a public test value.
 
-use std::cell::Cell;
-
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{Controller, Error as DevkitError, LiveExt, SigScheme, TxContextExt};
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 use kaa_examples_sigscheme_schnorr_testing::*;
 use kaspa_consensus_core::{
@@ -126,21 +124,16 @@ fn a_spend_may_close_the_account_for_good() {
 
 #[test]
 fn a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_take() {
-    // Shows: the signature covers the whole transaction, so the spend signs in no transaction that
-    // holds an input of a covenant it does not spend, or a coin at the account's address that it
-    // does not take: under the signature, either would move. The key is not asked. An ordinary coin
+    // Shows: the signature covers the whole transaction, so the spend gives no message to sign for
+    // a transaction that holds an input of a covenant it does not spend, or a coin at the account's
+    // address that it does not take: under the signature, either would move. An ordinary coin
     // beside the spend is the payer's business, and the key signs for it.
     let scene = scene(0x3a);
     let kit = &scene.kit;
     let spend = scene.payment().spend;
-    let asked = Cell::new(0);
-    let sign = |m: &Word| {
-        asked.set(asked.get() + 1);
-        Schnorr::sign(&scene.owner, m)
-    };
     // The spend, then `coin`, and all of it paid out to whoever built the transaction.
     let beside = |coin: &Coin, at_address: bool| {
-        let context = TxContext::new().spend_with(kit, &spend, sign).unwrap();
+        let context = TxContext::new().spend(kit, &spend).unwrap();
         let context = match at_address {
             true => context.coin(scene.account.id, coin).unwrap(),
             false => context.input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0),
@@ -149,14 +142,16 @@ fn a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_ta
     };
 
     let context = beside(&Coin::ordinary(0x3b, KAS), false);
-    kit.assemble(&context).unwrap().assert_accepted(&context.entries());
-    assert_eq!(asked.get(), 1);
+    let entries = context.entries();
+    let signature = Schnorr::sign(&scene.owner, &spend.message(kit, &context).unwrap()).unwrap();
+    let context = context.signature(&spend, &signature).unwrap();
+    kit.assemble(&context).unwrap().assert_accepted(&entries);
 
     let untaken = kit.deposit(scene.account.id, 0x3c, DEPOSIT);
-    assert_refused!(kit.assemble(&beside(&untaken, true)), DevkitError::UntakenCoin(3));
+    assert_refused!(spend.message(kit, &beside(&untaken, true)), DevkitError::UntakenCoin(3));
     let stranger = open_controller(kit, 0x3d, public(0x3d));
-    assert_refused!(kit.assemble(&beside(&stranger.coin, false)), DevkitError::ForeignCovenant(3));
-    assert_eq!(asked.get(), 1);
+    let foreign = beside(&stranger.coin, false);
+    assert_refused!(spend.message(kit, &foreign), DevkitError::ForeignCovenant(3));
 }
 
 #[test]
@@ -184,22 +179,25 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
 }
 
 #[test]
-fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
-    // Shows: `spend` lays a spend into a context with the key that signs, and the transaction is
-    // the one a signing function gives. `change` adds an output at the account's address that holds
-    // what the inputs hold beyond the outputs and the fee, and refuses a fee the inputs do not
-    // hold.
+fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
+    // Shows: the three steps of a wallet. `spend` lays a spend into a context and leaves the
+    // witness open, the key signs `Spend::message` of that context, and `signature` puts the
+    // signature in. The transaction is the one the tests' plan builds. A context whose witness is
+    // open is not assembled. `change` adds an output at the account's address that holds what the
+    // inputs hold beyond the outputs and the fee, and refuses a fee the inputs do not hold.
     let scene = scene(0x3e);
     let kit = &scene.kit;
     let spend = scene.plan(scene.controller.state.key, vec![]).spend;
     let paying = || {
-        let context = TxContext::new().spend(kit, &spend, &scene.owner).unwrap();
+        let context = TxContext::new().spend(kit, &spend).unwrap();
         context.output(ScriptPublicKey::ordinary(), None, 6 * KAS)
     };
 
     let context = paying().change(scene.account.id, FEE).unwrap();
     let entries = context.entries();
-    let tx = kit.assemble_relayable(&context).unwrap();
+    assert_refused!(kit.assemble_relayable(&context), DevkitError::Unsigned);
+    let signature = Schnorr::sign(&scene.owner, &spend.message(kit, &context).unwrap()).unwrap();
+    let tx = kit.assemble_relayable(&context.signature(&spend, &signature).unwrap()).unwrap();
     tx.assert_accepted(&entries);
     assert_eq!(tx.fee(&entries).unwrap(), FEE);
     assert_eq!(tx.outputs[AT_CHANGE].value, DEPOSIT - 6 * KAS - FEE);
@@ -207,8 +205,6 @@ fn a_wallet_lays_a_spend_in_with_its_key_and_takes_the_change() {
         tx.outputs[AT_CHANGE].script_public_key,
         Address::try_new(scene.account.id).unwrap().script_public_key()
     );
-    // The payment of the other tests, which lays its change out by hand and signs through a
-    // function.
     assert_eq!(tx.id(), scene.signed(&scene.payment()).0.id());
 
     let short = paying().change(scene.account.id, DEPOSIT - 6 * KAS + 1);

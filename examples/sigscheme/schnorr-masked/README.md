@@ -77,12 +77,13 @@ The crate is used as the
 ```rust
 let next = SchnorrMasked::of_key(&next_keypair);
 let spend = Spend::new(&account, &controller, next).coins(coins);
-// The signature reveals the x-only public key of `keypair`.
 let context = TxContext::new()
-    .spend(&kit, &spend, &keypair)?
+    .spend(&kit, &spend)?
     .output(payee, None, amount)
     .change(account.id, fee)?;
-let tx = kit.assemble_relayable(&context)?;
+// The signature reveals the x-only public key of `keypair`.
+let signature = SchnorrMasked::sign(&keypair, &spend.message(&kit, &context)?)?;
+let tx = kit.assemble_relayable(&context.signature(&spend, &signature)?)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

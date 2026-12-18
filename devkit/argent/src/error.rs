@@ -76,6 +76,10 @@ pub enum Error {
     #[error("the inputs do not hold the outputs and the fee")]
     InsufficientFunds,
 
+    /// The witness of a spend's sigscheme is open: no signature was put into it.
+    #[error("the witness of the spend's sigscheme is open: it has no signature yet")]
+    Unsigned,
+
     /// The spend closes the account, which then has no successor.
     #[error("the spend closes the account: it has no successor")]
     Closed,

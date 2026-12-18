@@ -12,10 +12,11 @@
 //! payment can be sent again. And [`Journal::authorize`] runs the transaction in the script engine
 //! before it binds the key.
 //!
-//! A spend signs while its transaction is built, with the key it was appended with
-//! ([`kaa_devkit_argent::TxContextExt::spend`]). The journal signs through
-//! [`Journal::sign_request`]: with a key bound to exactly the message it is given, and with a free
-//! key only while [`Journal::authorize`] builds the transaction.
+//! A spend is laid into a transaction with its witness open
+//! ([`kaa_devkit_argent::TxContextExt::spend`]). [`Journal::authorize`] signs for it in memory,
+//! runs the signed transaction, and only then binds the key. [`Journal::sign`] binds the key first
+//! and runs nothing. [`Journal::sign_request`] signs again what a key is already bound to, and
+//! nothing else.
 //!
 //! One file is one chain, and a chain belongs to one sigscheme. The journal does not know which one
 //! that is. It signs for whichever spend presents its next public key, so give a chain's head to
@@ -29,12 +30,11 @@
 //!   exact message has been written and `sync_all` has returned. A bound key never signs another
 //!   message. Asking again for the same message returns the identical signature. No function frees
 //!   a record.
-//! * No key for a transaction that did not run. [`Journal::authorize`] builds the transaction, in
-//!   which the spend checks itself and the transaction and the key signs in memory, and runs the
-//!   complete transaction in the script engine under its committed budgets, the mass limits and the
-//!   default relay fee floor. Only then is the key bound and the signature returned. A spend that
-//!   fails any of that leaves the key free, and the signature made for it is dropped without
-//!   leaving the process.
+//! * No key for a transaction that did not run. [`Journal::authorize`] has the spend check itself
+//!   and the transaction, signs in memory, and runs the complete transaction in the script engine
+//!   under its committed budgets, the mass limits and the default relay fee floor. Only then is the
+//!   key bound and the signature returned. A spend that fails any of that leaves the key free, and
+//!   the signature made for it is dropped without leaving the process.
 //! * Chain order. A key signs only after the key before it has signed, and only a spend that leaves
 //!   the sigscheme holding the chain's next public key. A key's public key comes to exist on chain
 //!   through its predecessor's signature alone, so a request that skips ahead describes a sigscheme
@@ -70,14 +70,13 @@
 //!   account and its address stay.
 
 use std::{
-    cell::{Cell, RefCell},
     fs::{File, OpenOptions, TryLockError},
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
 use argent_runtime::TxContext;
-use kaa_devkit_argent::{Kit, Spend};
+use kaa_devkit_argent::{Kit, Spend, TxContextExt};
 use kaa_devkit_wallet::Word;
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature, Signer, SigningRequest};
 use kaspa_consensus_core::tx::Transaction;
@@ -100,10 +99,6 @@ pub struct Journal {
     master: Word,
     /// The public key of each slot, slot 1 first.
     public_keys: Vec<Word>,
-    /// Whether [`Journal::authorize`] is building a transaction.
-    authorizing: Cell<bool>,
-    /// The slot, message and signature of the key that signed while [`Journal::authorize`] built.
-    released: RefCell<Option<(u32, Word, Signature)>>,
 }
 
 impl Journal {
@@ -172,33 +167,31 @@ impl Journal {
         }
     }
 
-    /// Build the transaction `context` describes, in which a spend signs through
-    /// [`Journal::sign_request`], run it, and return it with the signature.
+    /// Sign for `spend` in the transaction `context` describes, which holds the spend with its
+    /// witness open ([`TxContextExt::spend`]), run the signed transaction, and return it with the
+    /// signature.
     ///
-    /// The key is bound, and the transaction stored beside the reservation, only after the complete
-    /// transaction has passed the script engine, its mass limits and the default relay fee floor. A
-    /// transaction that fails leaves the key free. Refused if no spend of the transaction signs
-    /// through this journal.
-    pub fn authorize(&self, kit: &Kit<'_>, context: &TxContext<'_>) -> Result<Authorized> {
-        /// Ends the building of a transaction, however it ends.
-        struct Building<'a>(&'a Cell<bool>);
-        impl Drop for Building<'_> {
-            fn drop(&mut self) {
-                self.0.set(false);
-            }
+    /// The key signs in memory, after every check of the spend and the transaction
+    /// ([`Spend::message`]). It is bound, and the transaction stored beside the reservation, only
+    /// after the complete transaction has passed the script engine, its mass limits and the default
+    /// relay fee floor. A transaction that fails leaves the key free.
+    pub fn authorize(
+        &self,
+        kit: &Kit<'_>,
+        spend: &Spend<Ots>,
+        context: TxContext<'_>,
+    ) -> Result<Authorized> {
+        let message = spend.message(kit, &context)?;
+        let slot = self.slot(message.public_key)?;
+        self.check_successor(slot, message.next_public_key)?;
+        if self.binding(slot)?.is_some_and(|bound| bound.message != message.sighash) {
+            return Err(Error::Bound);
         }
-
-        self.released.replace(None);
-        let assembled = {
-            self.authorizing.set(true);
-            let _building = Building(&self.authorizing);
-            kit.assemble_relayable(context)
-        };
-        // Whatever was signed for a transaction that did not run is dropped here.
-        let released = self.released.take();
-        let transaction = assembled?;
-        let (slot, message, signature) = released.ok_or(Error::NothingSigned)?;
-        self.reserve(slot, &message, &serde_json::to_vec(&transaction)?)?;
+        self.check_order(slot)?;
+        // Whatever is signed for a transaction that does not run is dropped with this call.
+        let signature = self.key(slot, message.public_key)?.sign(&message.sighash);
+        let transaction = kit.assemble_relayable(&context.signature(spend, &signature)?)?;
+        self.reserve(slot, &message.sighash, &serde_json::to_vec(&transaction)?)?;
         Ok(Authorized { signature, transaction })
     }
 
@@ -227,32 +220,20 @@ impl Journal {
         Ok(key.sign(&message.sighash))
     }
 
-    /// The signature over `message` by the key with the message's public key, in two cases only:
-    ///
-    /// - the key is bound to exactly this message. Signing it again gives the same signature;
-    /// - the key is free and [`Journal::authorize`] is building the transaction. One transaction
-    ///   gets one message signed this way.
+    /// The signature over `message` by the key with the message's public key, if that key is bound
+    /// to exactly this message: the signature that was released for it. A free key is refused, and
+    /// so is a key bound to another message.
     pub fn sign_request(&self, message: &SigningRequest) -> Result<Signature> {
         let slot = self.slot(message.public_key)?;
         self.check_successor(slot, message.next_public_key)?;
-        let hash = message.sighash;
         match self.binding(slot)? {
-            Some(bound) if bound.message != hash => return Err(Error::Bound),
+            Some(bound) if bound.message != message.sighash => return Err(Error::Bound),
             // An earlier process may have died after writing the record and before syncing it.
             Some(_) => self.file.sync_all()?,
-            None if !self.authorizing.get() => return Err(Error::Free),
-            None => {}
-        }
-        // Two sigschemes that hold the same public key would have one key sign two messages.
-        if self.released.borrow().as_ref().is_some_and(|(_, earlier, _)| *earlier != hash) {
-            return Err(Error::OneMessage);
+            None => return Err(Error::Free),
         }
         self.check_order(slot)?;
-        let signature = self.key(slot, message.public_key)?.sign(&hash);
-        if self.authorizing.get() {
-            self.released.replace(Some((slot, hash, signature.clone())));
-        }
-        Ok(signature)
+        Ok(self.key(slot, message.public_key)?.sign(&message.sighash))
     }
 
     /// What a sigscheme that holds `now` holds after its key signs: the next public key of this
@@ -348,13 +329,7 @@ impl Journal {
 
     /// The journal over the locked `file`, which holds `master` and the key table `table`.
     fn over(file: File, master: Word, table: &[u8]) -> Self {
-        Self {
-            file,
-            master,
-            public_keys: table.as_chunks::<32>().0.to_vec(),
-            authorizing: Cell::new(false),
-            released: RefCell::new(None),
-        }
+        Self { file, master, public_keys: table.as_chunks::<32>().0.to_vec() }
     }
 
     /// The slot whose public key is `public_key`, or an error if the journal holds none.
