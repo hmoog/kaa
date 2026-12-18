@@ -6,7 +6,7 @@
 //! transaction, locked to the secp256k1 generator, whose secret key is 1. Anybody can spend it.
 //!
 //! Transactions that pass are assembled by the library. A test that needs a transaction the library
-//! would not build changes one that it did, or builds one by hand with the witnesses the library
+//! would not build changes one that it did, or writes a witness by hand with the script the library
 //! hands out. Every input runs in Rusty Kaspa's script engine with covenant rules on. That is local
 //! execution, not acceptance by a node.
 
@@ -22,9 +22,7 @@ use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 pub use kaa_testing::*;
 use kaspa_consensus_core::{
     Hash,
-    constants::TX_VERSION_TOCCATA,
-    subnets::SUBNETWORK_ID_NATIVE,
-    tx::{Transaction, TransactionInput, TransactionOutput, UtxoEntry},
+    tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 use secp256k1::{Keypair, constants::SCHNORR_SIGNATURE_SIZE};
 
@@ -119,19 +117,8 @@ impl Scene {
 }
 
 // ---------------------------------------------------------------------------
-// Transactions by hand
+// Witnesses by hand
 // ---------------------------------------------------------------------------
-
-/// A transaction of `coins`, with no witness yet, and `outputs`.
-pub fn unsigned(coins: &[&Coin], outputs: Vec<TransactionOutput>) -> (Transaction, Vec<UtxoEntry>) {
-    let inputs = coins
-        .iter()
-        .map(|coin| TransactionInput::new_with_compute_budget(coin.outpoint, vec![], 0, 0))
-        .collect();
-    let tx =
-        Transaction::new(TX_VERSION_TOCCATA, inputs, outputs, 0, SUBNETWORK_ID_NATIVE, 0, vec![]);
-    (tx, coins.iter().map(|coin| coin.utxo.clone()).collect())
-}
 
 /// The signature script that spends a controller holding `state` with `signature`, beside the
 /// caller that `caller_ref` names, and leaves it holding `next_key`.

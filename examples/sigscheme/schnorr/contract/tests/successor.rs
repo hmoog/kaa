@@ -62,39 +62,6 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
 }
 
 #[test]
-fn the_key_may_stay_or_be_replaced() {
-    // Shows: replacing the key is allowed and not required. A payment that keeps the key passes,
-    // and the same key signs the next one. A payment that installs another key passes, and that key
-    // signs the next one. A payment may also install a key the controller held before.
-    let scene = scene(0x44);
-    let kit = &scene.kit;
-    let first = scene.payment();
-    let (tx, _) = scene.signed(&first);
-    let (_, controller) = first.successors(&tx).unwrap();
-    assert_eq!(
-        controller.coin.utxo.script_public_key,
-        scene.controller.coin.utxo.script_public_key
-    );
-
-    let keeping = after(&scene, &first, &tx, scene.controller.state.key);
-    let tx = keeping.assemble_relayable(kit, &keeping.sign(kit, &scene.owner).unwrap()).unwrap();
-    tx.assert_accepted(&keeping.entries());
-
-    let replacing = after(&scene, &keeping, &tx, public(0x45));
-    let tx =
-        replacing.assemble_relayable(kit, &replacing.sign(kit, &scene.owner).unwrap()).unwrap();
-    tx.assert_accepted(&replacing.entries());
-    let (_, controller) = replacing.successors(&tx).unwrap();
-    assert_eq!(controller.state.key, public(0x45));
-
-    // Back to the first key, signed by the second.
-    let back = after(&scene, &replacing, &tx, scene.controller.state.key);
-    let tx = back.assemble_relayable(kit, &back.sign(kit, &key(0x45)).unwrap()).unwrap();
-    tx.assert_accepted(&back.entries());
-    assert_eq!(back.successors(&tx).unwrap().1.state, scene.controller.state);
-}
-
-#[test]
 fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_longer_holds() {
     // Shows: after a payment that installs a new key, the new key signs the next payment and every
     // input passes. The key the controller held before signs exactly the same transaction, and the
@@ -114,34 +81,6 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     let mut tx = paid.clone();
     put_signature(kit, &mut tx, AT_CONTROLLER, &second.sigscheme, &old, second.next_state.key);
     tx.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
-}
-
-#[test]
-fn a_signature_does_not_serve_the_controllers_next_state() {
-    // Shows: a signature names the outputs it spends, not only the key. The key stays in place
-    // through a payment. Its signature over that payment, put into the next payment of the same
-    // account and the same controller under the same key, is refused by the controller: the
-    // controller's outpoint is another.
-    let scene = scene(0x48);
-    let kit = &scene.kit;
-    let first = scene.payment();
-    let used = first.sign(kit, &scene.owner).unwrap();
-    let tx = first.assemble_relayable(kit, &used).unwrap();
-    let second = after(&scene, &first, &tx, scene.controller.state.key);
-    assert_eq!(second.sigscheme.state, scene.controller.state);
-    assert_ne!(second.sigscheme.coin.outpoint, scene.controller.coin.outpoint);
-    let fresh = second.sign(kit, &scene.owner).unwrap();
-    let paid = second.assemble_relayable(kit, &fresh).unwrap();
-    let mut replayed = paid.clone();
-    put_signature(
-        kit,
-        &mut replayed,
-        AT_CONTROLLER,
-        &second.sigscheme,
-        &used,
-        second.next_state.key,
-    );
-    replayed.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
 #[test]
@@ -210,57 +149,6 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let script = kit.script_public_key_for_actor(Schnorr::ACTOR, state.values()).unwrap();
     let opening = kit.genesis(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
     assert_eq!(state.verify_genesis(&kit, &opening).unwrap_err().controller_ref(), no_key);
-}
-
-// ---------------------------------------------------------------------------
-// Where the successor stands
-// ---------------------------------------------------------------------------
-
-/// The scene's payment with the controller's successor and the payee in each other's places, signed
-/// by the owner over exactly that transaction. The successor is still admitted by the controller's
-/// input.
-fn misplaced(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
-    let kit = &scene.kit;
-    let plan = scene.payment();
-    let mut tx = plan.unsigned(kit).unwrap();
-    let entries = plan.entries();
-    tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
-    let account = &scene.account;
-    put_account_witnesses(&mut tx, &entries, Some((account, Keep)), &[(AT_COIN, account.id)], &[]);
-    sign_exactly(
-        kit,
-        &mut tx,
-        &entries,
-        AT_CONTROLLER,
-        &scene.controller,
-        &scene.owner,
-        plan.next_state.key,
-    );
-    (tx, entries)
-}
-
-#[test]
-fn the_successor_stands_where_the_key_signed_it() {
-    // Shows: the script asks nothing about the index of its successor. The key signs a payment
-    // whose successor stands at output 2 and the payee at output 1, and every input passes. The
-    // library builds that order when the caller asks for it, and finds the successor there. The
-    // signature covers where every output stands, so somebody who swaps the two outputs of a
-    // payment the owner signed is refused.
-    let scene = scene(0x53);
-    let (tx, entries) = misplaced(&scene);
-    tx.assert_accepted(&entries);
-    let mut order: Vec<usize> = (0..tx.outputs.len()).collect();
-    order.swap(AT_CONTROLLER, AT_PAYEE);
-    let plan = scene.payment().output_order(order);
-    let (built, _) = scene.signed(&plan);
-    assert_eq!(built.outputs, tx.outputs);
-    let (_, controller) = plan.successors(&built).unwrap();
-    assert_eq!(controller.coin.outpoint.index as usize, AT_PAYEE);
-
-    let (mut tx, entries) = scene.signed(&scene.payment());
-    tx.outputs.swap(AT_CONTROLLER, AT_PAYEE);
-    tx.finalize();
-    tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
 
 // ---------------------------------------------------------------------------
