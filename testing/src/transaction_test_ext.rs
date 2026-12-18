@@ -4,7 +4,7 @@
 //! This is local execution with covenant rules on. It is not acceptance by a node: mempool policy
 //! and relay are not exercised here.
 
-use kaa_devkit_wallet::TransactionExt;
+use kaa_devkit_wallet::{Error, TransactionExt};
 use kaspa_consensus_core::{
     hashing::sighash_type::SIG_HASH_ALL,
     mass::ScriptUnits,
@@ -19,7 +19,9 @@ use crate::GENERATOR_SECRET;
 /// What a test does with a transaction: run its inputs in Rusty Kaspa's script engine, and sign an
 /// ordinary input.
 pub trait TransactionTestExt {
-    /// Run input `index` with no budget limit and return the script units it used.
+    /// Run input `index` with no budget limit and return the script units it used, or what the
+    /// script engine refuses. Panics if the input cannot be run at all: `entries` does not hold one
+    /// entry per input, or the transaction has no input `index`.
     fn run(&self, entries: &[UtxoEntry], index: usize) -> Result<u64, TxScriptError>;
 
     /// Assert that input `index` passes.
@@ -52,7 +54,11 @@ pub trait TransactionTestExt {
 
 impl TransactionTestExt for Transaction {
     fn run(&self, entries: &[UtxoEntry], index: usize) -> Result<u64, TxScriptError> {
-        self.execute_input(entries, index, ScriptUnits(u64::MAX))
+        match self.execute_input(entries, index, ScriptUnits(u64::MAX)) {
+            Ok(units) => Ok(units),
+            Err(Error::Engine(refusal)) => Err(refusal),
+            Err(other) => panic!("input {index} was not run: {other}"),
+        }
     }
 
     fn assert_passes(&self, entries: &[UtxoEntry], index: usize) {
