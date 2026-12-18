@@ -1,0 +1,21 @@
+[package]
+description            = "What the tests of the one-time-signature sigscheme share. Test keys only."
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-examples-sigscheme-ots-testing"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent-runtime.workspace                      = true
+kaa-core-account.workspace                    = true
+kaa-devkit-argent.workspace                   = true
+kaa-devkit-wallet.workspace                   = true
+kaa-examples-sigscheme-ots-contract.workspace = true
+kaa-examples-sigscheme-ots-wallet.workspace   = true
+kaa-testing.workspace                         = true
+kaspa-consensus-core.workspace                = true
+kaspa-txscript-errors.workspace               = true
+tempfile.workspace                            = true

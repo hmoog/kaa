@@ -10,7 +10,7 @@ controller: what a controller may rely on, what it owes, what it
 decides, the conventions between crates, and how to build and test one
 with this crate.
 
-The examples are [kaa-examples-sigscheme-ots](../../../examples/sigscheme/ots/README.md),
+The examples are [kaa-examples-sigscheme-ots-contract](../../../examples/sigscheme/ots/README.md),
 [kaa-examples-sigscheme-schnorr](../../../examples/sigscheme/schnorr/README.md),
 [kaa-examples-sigscheme-schnorr-masked](../../../examples/sigscheme/schnorr-masked/README.md),
 and [kaa-examples-policy-recovery](../../../examples/policy/recovery/README.md). No library among
@@ -190,7 +190,7 @@ from serving another crate.
   a new byte, and a byte that is retired is never used again.
 - **Keys.** A key derived from a wallet's secret is derived under a
   readable domain that holds the crate's full name and the version of
-  its format, such as `kaa-examples-sigscheme-ots/v1/wallet/slot`. Then no two
+  its format, such as `kaa-examples-sigscheme-ots-wallet/v1/journal/slot`. Then no two
   crates derive the same key from one secret.
 
 ## Policies

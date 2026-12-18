@@ -1,8 +1,8 @@
 # Protocol
 
 The rules and the exact bytes of the one-time-signature sigscheme. The
-script is [`contracts/sigscheme.ag`](../contracts/sigscheme.ag).
-[`src/one_time_signature.rs`](../src/one_time_signature.rs), with the
+script is [`contracts/sigscheme.ag`](../contract/contracts/sigscheme.ag).
+[`contract/src/signature.rs`](../contract/src/signature.rs), with the
 files of its types, computes the same bytes off chain. `||` is
 concatenation.
 
@@ -84,7 +84,7 @@ signs, with the successor that holds it. A wallet makes its keys in
 advance and holds itself to their order, its key chain: the signing
 journal signs only for the chain's next public key, and lets only the
 last key of a chain install the head of another one
-([the journal](wallet.md)).
+([the journal](journal.md)).
 
 So two values are a wallet's to avoid, and the library refuses both. A
 public key that stays in place would have its key sign a second time.
@@ -141,7 +141,7 @@ The witness gives `next_public_key` beside the signature. It is not signed as
 such. The script builds the successor's script from it and requires the
 output bound to its input to carry it, and that output is under `m`.
 
-In the library a spend asks the key chain with a `SpendMessage`: the
+In the library a spend asks the key chain with a `SigningRequest`: the
 hash to sign, `sighash`, with the `public_key` that says which key signs it
 and `next_public_key`, what the sigscheme holds afterwards.
 
@@ -249,4 +249,4 @@ derives their keys from
 hash is the engine's, keyed with `TransactionSigningHash`. Off chain, a
 key derives its chain starts and its public seed from its seed under the
 bytes 0x08 and 0x09, and the signing journal derives its keys under
-domains of its own ([File layout](wallet.md#file-layout)).
+domains of its own ([File layout](journal.md#file-layout)).

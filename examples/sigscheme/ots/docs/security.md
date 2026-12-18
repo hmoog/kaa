@@ -1,4 +1,4 @@
-# kaa-examples-sigscheme-ots: security
+# The one-time-signature sigscheme: security
 
 What the one-time-signature sigscheme guarantees, the tests that show
 it, what it assumes, and what is not verified. That an asset moves only
@@ -19,7 +19,7 @@ recovery policy in front of the sigscheme adds is
 
 Which key signs next is what the signing key decides. The script has
 no rule about the next public key: a wallet's keys sign in the order of its
-key chain, once each, because the [signing journal](wallet.md) signs for
+key chain, once each, because the [signing journal](journal.md) signs for
 no other public key. So a signature that somebody forges, which two
 signatures under one key can make possible, may install a key of the
 forger's.
@@ -31,7 +31,7 @@ signature covers every policy like every other input and output, and
 what the key chain may do to the account is what the policies allow.
 
 It does not guarantee that a key signs only one message: nothing on
-chain can, and the [signing journal](wallet.md) does it off chain. It
+chain can, and the [signing journal](journal.md) does it off chain. It
 gives no recovery path and sets no limit on what the key chain does.
 
 No claim of post-quantum security is made. The script checks no
@@ -121,7 +121,7 @@ between, which names one output and has no rule about the account.
 | The sigscheme signs from behind one policy and from behind two, and its signature covers every policy. | `the_controller_signs_from_behind_a_policy_it_does_not_know`, `the_controller_signs_from_behind_two_policies`, `the_signature_covers_every_policy` |
 | A token moves from behind a policy. | `a_token_moves_from_behind_a_policy` |
 | The library refuses what it can see is wrong with a path: a first policy the account does not name, a controller twice, a policy without its covenant ID, and a policy that is asked about a change and whose witness answers none. | `the_library_refuses_what_it_can_see_is_wrong_with_a_path`, `the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none` |
-| `Wallet::authorize` runs a path before it binds a key. `Wallet::sign` does not, and a key it binds to a transaction a policy refuses is used up. | `the_journal_runs_a_path_before_it_binds_a_key` |
+| `Journal::authorize` runs a path before it binds a key. `Journal::sign` does not, and a key it binds to a transaction a policy refuses is used up. | `the_journal_runs_a_path_before_it_binds_a_key` |
 
 ### Tokens
 
@@ -158,7 +158,7 @@ between, which names one output and has no rule about the account.
 | Each key comes from the master by its number, under a domain with the crate's full name. Two journals have different masters and different heads. | `each_key_comes_from_the_master_by_slot_under_the_crates_full_name`, `journals_derive_independent_keys` |
 | One message per key: a retry returns the same signature, and other messages are refused, after a restart and by two processes at once. | `authorize_signs_a_spend_the_scripts_accept_and_a_retry_returns_the_same_signature`, `a_bound_key_refuses_every_other_message`, `two_processes_racing_for_one_key_release_one_message` |
 | A spend that cannot be valid, or that the script refuses, leaves the key free. | `a_spend_that_cannot_be_valid_leaves_the_key_free`, `a_spend_the_script_would_refuse_is_never_released` |
-| The journal's signing function signs with a free key only while `Wallet::authorize` builds the transaction, and for one message. A transaction built anywhere else gets a signature only once its key is bound to its message, and a transaction in which nothing signs through the journal binds no key. | `a_free_key_signs_only_while_the_journal_runs_the_transaction` |
+| The journal's signing function signs with a free key only while `Journal::authorize` builds the transaction, and for one message. A transaction built anywhere else gets a signature only once its key is bound to its message, and a transaction in which nothing signs through the journal binds no key. | `a_free_key_signs_only_while_the_journal_runs_the_transaction` |
 | Keys sign in chain order, following the sigscheme's public key. | `keys_sign_in_chain_order_and_the_journal_follows_the_controllers_public_key` |
 | The last key installs the head of a fresh chain, and the journal lets no other key: it refuses, where the script alone would take it. | `the_journal_lets_only_the_last_key_install_the_head_of_a_fresh_chain` |
 | An interrupted payment is sent again from the stored transaction. A crash after the reservation resumes with the same spend only, and a crash before it leaves the key free. | `an_interrupted_payment_is_sent_again_from_the_stored_transaction`, `a_crash_after_the_reservation_resumes_with_the_same_spend_and_no_other`, `a_crash_between_the_stored_transaction_and_the_reservation_leaves_the_key_free` |

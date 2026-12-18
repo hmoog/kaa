@@ -132,7 +132,7 @@ compute budgets, storage mass and the default relay fee floor by its own
 arithmetic. `paths.rs` and `chain.rs` put a fixture that
 checks nothing in the slots, so what they show is the policy's own
 doing. The files that sign put the one-time-signature sigscheme of
-[kaa-examples-sigscheme-ots](../../../sigscheme/ots/README.md) in the
+[kaa-examples-sigscheme-ots-contract](../../../sigscheme/ots/README.md) in the
 slots.
 
 | Property | Test |

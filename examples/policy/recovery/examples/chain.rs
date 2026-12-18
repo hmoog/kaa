@@ -1,6 +1,6 @@
 //! A walkthrough of an account behind a chain of recovery policies.
 //!
-//! Every spend slot holds a one-time-signature sigscheme of kaa-examples-sigscheme-ots, a
+//! Every spend slot holds a one-time-signature sigscheme of kaa-examples-sigscheme-ots-contract, a
 //! dev-dependency, each with a journal of its own. Neither library knows the other: this example
 //! composes them. Each recovery policy hands itself out as a policy, on its spend path or on its
 //! recovery path, and the signing library lays the policies between the account and the sigscheme
@@ -24,7 +24,8 @@ use kaa_core_account::{Account, Address, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, LiveExt, Spend, TxContextExt};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
-use kaa_examples_sigscheme_ots::{Ots, Wallet};
+use kaa_examples_sigscheme_ots_contract::Ots;
+use kaa_examples_sigscheme_ots_wallet::Journal;
 use kaa_testing::{
     CoinTestExt, ControllerTestExt, FEE, InputSigScriptTestExt, KAS, KitTestExt, LiveTestExt,
     Measurement, ScriptPublicKeyTestExt, TransactionTestExt,
@@ -56,7 +57,7 @@ fn step(number: usize, title: &str) {
 
 /// A journal of one-time keys and the controller that holds its head.
 struct Keys {
-    journal: Wallet,
+    journal: Journal,
     signer: Live<Ots>,
 }
 
@@ -64,7 +65,7 @@ impl Keys {
     /// Create a journal of six keys from a public demo master and open the controller for it.
     fn open(kit: &Kit<'_>, work: &Path, tag: u8) -> Result<Self> {
         let journal =
-            Wallet::create_with_master(&work.join(format!("{tag:02x}.journal")), 6, [tag; 32])?;
+            Journal::create_with_master(&work.join(format!("{tag:02x}.journal")), 6, [tag; 32])?;
         let state = Ots { public_key: journal.head() };
         let funding = Coin::ordinary(tag, RESERVE + FEE);
         let tx = state.genesis(kit, &funding, InputSigScript::ordinary(), RESERVE, &[])?;
@@ -173,7 +174,7 @@ fn main() -> Result<()> {
         Recoverable::script_len(&scripts)?
     );
     println!(
-        "   One-time-signature sigscheme: {} bytes (kaa-examples-sigscheme-ots)",
+        "   One-time-signature sigscheme: {} bytes (kaa-examples-sigscheme-ots-contract)",
         Ots::script_len(&signing)?
     );
     println!("   None of the three libraries depends on another. This example is where they meet.");

@@ -1,8 +1,8 @@
 //! Shared by the tests that put a real signature scheme in the slots.
 //!
-//! The scheme is kaa-examples-sigscheme-ots: a controller that holds a chain of one-time keys and
-//! is spent by a signature over the whole transaction. It is a sigscheme: it names no other
-//! controller. The tests compose the two crates, each through its own library.
+//! The scheme is kaa-examples-sigscheme-ots-contract: a controller that holds a chain of one-time
+//! keys and is spent by a signature over the whole transaction. It is a sigscheme: it names no
+//! other controller. The tests compose the two crates, each through its own library.
 //!
 //! Every key and seed here is a public test value.
 #![allow(dead_code)]
@@ -14,7 +14,8 @@ use kaa_core_account::{Account, AccountOperation::ChangeController, CallerRef};
 use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
 use kaa_examples_policy_recovery::{Recoverable, RecoverableExt, Recovery};
-use kaa_examples_sigscheme_ots::{Authorized, Ots, Signature, SigningKey, Wallet};
+use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
+use kaa_examples_sigscheme_ots_wallet::{Authorized, Journal, SigningKey};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},
@@ -27,22 +28,22 @@ pub type Plan = kaa_testing::Plan<Ots>;
 
 /// The journal over a [`Plan`]: the plan's transaction as a context whose spend signs through the
 /// journal.
-pub trait WalletTestExt {
-    /// [`Wallet::authorize`] for the plan's transaction.
+pub trait JournalTestExt {
+    /// [`Journal::authorize`] for the plan's transaction.
     fn authorize_plan(
         &self,
         kit: &Kit<'_>,
         plan: &Plan,
-    ) -> kaa_examples_sigscheme_ots::Result<Authorized>;
+    ) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized>;
 }
 
-impl WalletTestExt for Wallet {
+impl JournalTestExt for Journal {
     fn authorize_plan(
         &self,
         kit: &Kit<'_>,
         plan: &Plan,
-    ) -> kaa_examples_sigscheme_ots::Result<Authorized> {
-        self.authorize(kit, &plan.context(kit, |message| Ok(self.sign_message(message)?))?)
+    ) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized> {
+        self.authorize(kit, &plan.context(kit, |message| Ok(self.sign_request(message)?))?)
     }
 }
 

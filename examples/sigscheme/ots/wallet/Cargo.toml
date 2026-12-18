@@ -1,0 +1,29 @@
+[package]
+description            = "Example one-time-signature sigscheme for kaa-core-account: its keys and their signing journal"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-examples-sigscheme-ots-wallet"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent-runtime.workspace                      = true
+blake3.workspace                              = true
+getrandom.workspace                           = true
+kaa-devkit-argent.workspace                   = true
+kaa-devkit-wallet.workspace                   = true
+kaa-examples-sigscheme-ots-contract.workspace = true
+kaspa-consensus-core.workspace                = true
+serde_json.workspace                          = true
+thiserror.workspace                           = true
+
+[dev-dependencies]
+# hex and tempfile: the tests and the walkthrough in examples/.
+hex.workspace                                = true
+kaa-core-account.workspace                   = true
+kaa-examples-sigscheme-ots-testing.workspace = true
+kaa-testing.workspace                        = true
+kaspa-addresses.workspace                    = true
+tempfile.workspace                           = true

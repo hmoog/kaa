@@ -3,8 +3,8 @@
 //! The other tests of this crate name a fixture that checks nothing wherever a recovery policy
 //! takes a spend controller or a recovery controller, so that every refusal there is the recovery
 //! policy's own. Here the slots hold sigschemes that check a signature: one-time-signature
-//! sigschemes of kaa-examples-sigscheme-ots, each with a key chain of its own. So these tests show
-//! what the two scripts enforce together.
+//! sigschemes of kaa-examples-sigscheme-ots-contract, each with a key chain of its own. So these
+//! tests show what the two scripts enforce together.
 //!
 //! Neither library knows the other. The recovery policy hands itself out as a `Policy`, on its
 //! spend path or on its recovery path, and the signing library lays the policies between the
@@ -37,7 +37,8 @@ use kaa_core_account::{Account, AccountOperation::Keep, Address};
 use kaa_devkit_argent::{Controller, Error as DevkitError, Kit, LiveExt, Spend};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery::{Error, Recoverable, RecoverableExt, Recovery};
-use kaa_examples_sigscheme_ots::{Error::Devkit, Ots, Wallet};
+use kaa_examples_sigscheme_ots_contract::Ots;
+use kaa_examples_sigscheme_ots_wallet::{Error::Devkit, Journal};
 use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, Transaction};
 use keys::{Plan, *};
 
@@ -672,12 +673,12 @@ fn a_way_that_goes_round_in_a_circle_is_refused() {
 
 /// A journal for a chain of four keys with a public test master, and the controller that holds its
 /// head.
-fn journal(kit: &Kit<'_>, directory: &std::path::Path, tag: u8) -> (Wallet, Live<Ots>) {
-    let wallet =
-        Wallet::create_with_master(&directory.join(format!("{tag:02x}.journal")), 4, [tag; 32])
+fn journal(kit: &Kit<'_>, directory: &std::path::Path, tag: u8) -> (Journal, Live<Ots>) {
+    let journal =
+        Journal::create_with_master(&directory.join(format!("{tag:02x}.journal")), 4, [tag; 32])
             .unwrap();
-    let signer = kit.open(tag, 1, Ots { public_key: wallet.head() });
-    (wallet, signer)
+    let signer = kit.open(tag, 1, Ots { public_key: journal.head() });
+    (journal, signer)
 }
 
 #[test]
@@ -689,42 +690,42 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     // does not lead to the journal's controller costs no key.
     let kit = &signing_kit();
     let directory = tempfile::tempdir().unwrap();
-    let (mut wallet, signer) = journal(kit, directory.path(), 0x50);
+    let (mut journal, signer) = journal(kit, directory.path(), 0x50);
     let rescue = Keys::open(kit, 0x58);
     let controller = open_recoverable(kit, 0x50, signer.id, Recovery::Controller(rescue.id()));
     let account = kit.open_account(0x50, controller.id);
     let coin = kit.deposit(account.id, 0x50, 10 * KAS);
-    let next = wallet.next(&signer.state).unwrap();
+    let next = journal.next(&signer.state).unwrap();
     let plan = |path: Vec<Policy>| {
         Plan::new(Spend::new(&account, &signer, next).path(path).coins(vec![coin.clone()]))
             .outputs(vec![pay(10 * KAS - FEE)])
     };
-    let free = |wallet: &mut Wallet| !wallet.status(None).unwrap().bound;
+    let free = |journal: &mut Journal| !journal.status(None).unwrap().bound;
 
     // What the library can see, it refuses with a reason: no path, a path that starts with a
     // controller the account does not name, and a spend path that would move the account. The
     // policy says that its witness answers no change, and the account asks about one.
     let elsewhere = open_recoverable(kit, 0x51, signer.id, Recovery::Controller(rescue.id()));
-    let direct = wallet.authorize_plan(kit, &plan(vec![]));
+    let direct = journal.authorize_plan(kit, &plan(vec![]));
     assert_refused!(direct, Devkit(DevkitError::NotNamed(id)) if id == signer.id);
-    let behind_another = wallet.authorize_plan(kit, &plan(vec![agreeing(kit, &elsewhere)]));
+    let behind_another = journal.authorize_plan(kit, &plan(vec![agreeing(kit, &elsewhere)]));
     assert_refused!(behind_another, Devkit(DevkitError::NotNamed(id)) if id == elsewhere.id);
     let moving = plan(vec![agreeing(kit, &controller)]).change_controller(elsewhere.id);
     assert_refused!(
-        wallet.authorize_plan(kit, &moving),
+        journal.authorize_plan(kit, &moving),
         Devkit(DevkitError::PolicyAnswersNoChange(0))
     );
-    assert!(free(&mut wallet));
+    assert!(free(&mut journal));
 
     // The recovery path, which is not this chain's to take: the policy says that it asks for the
     // rescue chain.
     let next = Recoverable { spend: rescue.id(), recovery: Recovery::Controller(signer.id) };
     let not_its_own = plan(vec![repaired(kit, &controller, &next)]);
     assert_refused!(
-        wallet.authorize_plan(kit, &not_its_own),
+        journal.authorize_plan(kit, &not_its_own),
         Devkit(DevkitError::PolicyAsksElsewhere(0))
     );
-    assert!(free(&mut wallet));
+    assert!(free(&mut journal));
 
     // A second account stands behind a controller that names another chain for spending, and this
     // journal is asked to sign for it. The policy says what it asks for, and the library refuses.
@@ -734,10 +735,10 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         .account(theirs.clone())
         .coins(vec![kit.deposit(theirs.id, 0x52, 10 * KAS)]);
     assert_refused!(
-        wallet.authorize_plan(kit, &taking),
+        journal.authorize_plan(kit, &taking),
         Devkit(DevkitError::PolicyAsksElsewhere(0))
     );
-    assert!(free(&mut wallet));
+    assert!(free(&mut journal));
 
     // What only a script can see, the scripts refuse before the key is bound: the same policies,
     // handed over without saying what they ask for. The library has no objection; the policies
@@ -745,15 +746,15 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     for spend in [&not_its_own, &taking] {
         let silent = spend.clone().path(vec![Policy { asks_for: None, ..spend.path[0].clone() }]);
         silent.check(kit).unwrap();
-        assert!(wallet.authorize_plan(kit, &silent).is_err());
-        assert!(free(&mut wallet));
+        assert!(journal.authorize_plan(kit, &silent).is_err());
+        assert!(free(&mut journal));
     }
 
     // The honest payment binds the key and comes back executed.
     let honest = plan(vec![agreeing(kit, &controller)]);
-    let authorized = wallet.authorize_plan(kit, &honest).unwrap();
+    let authorized = journal.authorize_plan(kit, &honest).unwrap();
     authorized.transaction.assert_accepted(&honest.entries());
-    assert!(!free(&mut wallet));
+    assert!(!free(&mut journal));
 }
 
 #[test]
@@ -770,7 +771,7 @@ fn a_payment_repairs_nothing_on_the_side() {
     // (`one_key_chain_answers_one_caller_in_a_transaction` in callers.rs).
     let kit = &signing_kit();
     let directory = tempfile::tempdir().unwrap();
-    let (wallet, daily) = journal(kit, directory.path(), 0x54);
+    let (journal, daily) = journal(kit, directory.path(), 0x54);
     let (rescue, other, stranger) =
         (Keys::open(kit, 0x56), Keys::open(kit, 0x5a), Keys::open(kit, 0x5c));
     let first = open_recoverable(kit, 0x54, daily.id, Recovery::Controller(rescue.id()));
@@ -780,12 +781,15 @@ fn a_payment_repairs_nothing_on_the_side() {
     kit.open_account(0x55, second.id);
     let taken = Recoverable { spend: stranger.id(), recovery: Recovery::Controller(daily.id) };
 
-    let spend = Spend::new(&account, &daily, wallet.next(&daily.state).unwrap())
+    let spend = Spend::new(&account, &daily, journal.next(&daily.state).unwrap())
         .path(vec![agreeing(kit, &first), repaired(kit, &second, &taken)])
         .coins(vec![coin]);
     let plan = Plan::new(spend).outputs(vec![pay(10 * KAS - FEE)]);
-    assert_refused!(wallet.authorize_plan(kit, &plan), Devkit(DevkitError::PolicyAsksElsewhere(0)));
-    assert!(!wallet.status(None).unwrap().bound);
+    assert_refused!(
+        journal.authorize_plan(kit, &plan),
+        Devkit(DevkitError::PolicyAsksElsewhere(0))
+    );
+    assert!(!journal.status(None).unwrap().bound);
 }
 
 #[test]
@@ -795,21 +799,21 @@ fn the_journal_assembles_a_repair_like_a_payment() {
     // and the default relay fee floor, as it does for a payment.
     let kit = &signing_kit();
     let directory = tempfile::tempdir().unwrap();
-    let (wallet, rescue) = journal(kit, directory.path(), 0x70);
+    let (journal, rescue) = journal(kit, directory.path(), 0x70);
     let stopped = Keys::open(kit, 0x78);
     let controller = open_recoverable(kit, 0x70, stopped.id(), Recovery::Controller(rescue.id));
     let account = kit.open_account(0x70, controller.id);
     let coin = kit.deposit(account.id, 0x70, 10 * KAS);
     let fresh = Keys::open(kit, 0x7c);
     let next = Recoverable { spend: fresh.id(), recovery: Recovery::Controller(rescue.id) };
-    let spend = Spend::new(&account, &rescue, wallet.next(&rescue.state).unwrap())
+    let spend = Spend::new(&account, &rescue, journal.next(&rescue.state).unwrap())
         .path(vec![repaired(kit, &controller, &next)])
         .coins(vec![coin]);
     let repair = Plan::new(spend).outputs(vec![kit.change(account.id, 10 * KAS - FEE)]);
-    assert!(!wallet.status(None).unwrap().bound);
-    let authorized = wallet.authorize_plan(kit, &repair).unwrap();
+    assert!(!journal.status(None).unwrap().bound);
+    let authorized = journal.authorize_plan(kit, &repair).unwrap();
     authorized.transaction.assert_accepted(&repair.entries());
-    assert!(wallet.status(None).unwrap().bound);
+    assert!(journal.status(None).unwrap().bound);
     let repaired = controller.successor(&next, &authorized.transaction).unwrap();
     repaired.check(kit).unwrap();
     assert_eq!(repaired.state.spend, fresh.id());

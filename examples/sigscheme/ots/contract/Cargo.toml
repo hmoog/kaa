@@ -1,0 +1,30 @@
+[package]
+description            = "Example one-time-signature sigscheme for kaa-core-account: its script, its state and its witness"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-examples-sigscheme-ots-contract"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent-runtime.workspace       = true
+blake3.workspace               = true
+kaa-devkit-argent.workspace    = true
+kaa-devkit-wallet.workspace    = true
+kaspa-consensus-core.workspace = true
+thiserror.workspace            = true
+
+[dev-dependencies]
+# The Argent compiler, for the tests that compile a fixture of their own.
+argent.workspace           = true
+kaa-core-account.workspace = true
+# The keys that sign in the tests and in the bench, and what those share.
+kaa-examples-sigscheme-ots-testing.workspace = true
+kaa-examples-sigscheme-ots-wallet.workspace  = true
+kaa-testing.workspace                        = true
+kaspa-addresses.workspace                    = true
+kaspa-txscript.workspace                     = true
+kaspa-txscript-errors.workspace              = true
+tempfile.workspace                           = true
