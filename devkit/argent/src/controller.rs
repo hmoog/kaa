@@ -19,7 +19,7 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 
-use crate::{Error, Kit, Result};
+use crate::{Error, Kit, Result, apps};
 
 /// What a controller holds: the state of its output.
 ///
@@ -35,9 +35,10 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
         Ok(())
     }
 
-    /// The compiled app that holds the controller's actor, read from [`Controller::ARTIFACT`].
-    fn artifact() -> Result<Artifact> {
-        Ok(serde_json::from_str(Self::ARTIFACT)?)
+    /// The compiled app that holds the controller's actor: [`Controller::ARTIFACT`], read once and
+    /// kept for as long as the program runs.
+    fn app() -> Result<&'static Artifact> {
+        apps::app(Self::ACTOR, Self::ARTIFACT)
     }
 
     /// The P2SH script public key of a controller holding this state.

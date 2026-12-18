@@ -18,7 +18,7 @@ use crate::{TokenTestExt, caller_at, token_coins};
 /// The kit of a wallet that also knows the token program. The controllers are still open
 /// controllers.
 pub fn token_kit() -> Kit<'static> {
-    Kit::holding(&[OpenController::app()], &[Token::reference()]).unwrap()
+    Kit::holding(&[OpenController::app().unwrap()], &[Token::reference()]).unwrap()
 }
 
 /// [`try_token_spend`] in the usual layout, for a transaction that must build.

@@ -1,8 +1,8 @@
 //! The open controller: a controller whose script checks nothing.
 
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::collections::BTreeMap;
 
-use argent_runtime::{ArgValue, Artifact, ArtifactValue, EntryCall, args, state};
+use argent_runtime::{ArgValue, ArtifactValue, EntryCall, args, state};
 use kaa_core_account::CallerRef;
 use kaa_devkit_argent::{ArtifactExt, Controller, Kit, Result, SigScheme, Spend};
 use kaa_devkit_wallet::{Live, Word};
@@ -33,12 +33,6 @@ impl OpenController {
         twin
     }
 
-    /// The open controller's app, as this crate ships it.
-    pub fn app() -> &'static Artifact {
-        static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-        SHIPPED.get_or_init(|| Self::artifact().unwrap())
-    }
-
     /// The open controller's entry, called with `caller_ref`, the reference to its caller.
     pub fn call(caller_ref: CallerRef) -> EntryCall<'static> {
         EntryCall::new(Self::ENTRY).args(args![ArtifactValue::Bytes(caller_ref.number().to_vec())])
@@ -48,7 +42,7 @@ impl OpenController {
     /// that `caller_ref` names. It holds nothing else: an open controller answers every caller.
     pub fn witness(&self, caller_ref: CallerRef) -> Vec<u8> {
         let args = [ArtifactValue::Bytes(caller_ref.number().to_vec())];
-        let app = Self::app();
+        let app = Self::app().unwrap();
         app.entry_signature_script(Self::CONTRACT, self.values(), Self::ENTRY, &args).unwrap()
     }
 

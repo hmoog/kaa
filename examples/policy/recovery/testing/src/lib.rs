@@ -17,8 +17,6 @@
 //! runs in Rusty Kaspa's script engine with covenant rules on. That is local execution, not
 //! acceptance by a node.
 
-use std::sync::OnceLock;
-
 use argent_runtime::{Artifact, InputSigScript};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit_argent::{Controller, Kit};
@@ -39,13 +37,12 @@ use kaspa_consensus_core::{
 
 /// The script of the recovery policy, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
-    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-    SHIPPED.get_or_init(|| RecoveryPolicy::artifact().unwrap())
+    RecoveryPolicy::app().unwrap()
 }
 
 /// The script in a kit that also knows the open controller.
 pub fn kit() -> Kit<'static> {
-    Kit::new(&[scripts(), OpenController::app()]).unwrap()
+    Kit::new(&[scripts(), OpenController::app().unwrap()]).unwrap()
 }
 
 // ---------------------------------------------------------------------------

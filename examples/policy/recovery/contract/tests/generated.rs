@@ -10,7 +10,7 @@
 //! with a fixture that checks nothing in both slots of the recovery policy. That is local
 //! execution, not acceptance by a node.
 
-use std::{fs, path::Path, sync::OnceLock};
+use std::{fs, path::Path};
 
 use argent_runtime::Artifact;
 use kaa_devkit_argent::Controller;
@@ -28,8 +28,7 @@ fn read(name: &str) -> String {
 
 /// The shipped script.
 fn built() -> &'static Artifact {
-    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-    SHIPPED.get_or_init(|| RecoveryPolicy::artifact().unwrap())
+    RecoveryPolicy::app().unwrap()
 }
 
 /// Set `KAA_UPDATE_GENERATED=1` to rewrite `generated/` instead of comparing against it.

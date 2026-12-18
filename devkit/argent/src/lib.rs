@@ -12,6 +12,7 @@
 //!
 //! Experimental research code. See `README.md`.
 
+mod apps;
 mod artifact_ext;
 mod controller;
 mod error;

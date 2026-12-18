@@ -76,7 +76,7 @@ The two crates add this sigscheme to `Spend` of
 
 | Item | What it is |
 | --- | --- |
-| `Ots` | What the sigscheme holds: its public key. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::artifact` reads the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too, and its key is whatever implements `Signer`: the `Journal`. In the contract crate. |
+| `Ots` | What the sigscheme holds: its public key. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::app` is the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too, and its key is whatever implements `Signer`: the `Journal`. In the contract crate. |
 | `Journal` | The signing journal of one key chain: what signs for a spend of this sigscheme, through `Journal::authorize`. In the wallet crate. |
 | `Error` | Each crate has its own. The contract crate's says why it refuses a state or a spend. The wallet crate's says why it refuses a journal or to sign with one, one variant for each reason, and its `Result` is the result of the journal's functions. What the kit refuses of a spend or its transaction is the wallet crate's `Error::Devkit`. A refusal of the wallet crate that passes through the kit comes back as itself: `Error::from` takes it out of a `kaa_devkit_argent::Error`. |
 

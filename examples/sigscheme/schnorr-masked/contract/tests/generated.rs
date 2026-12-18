@@ -4,7 +4,7 @@
 //! No transaction runs in this file. It compares files, sizes, sources and the opcodes of the
 //! compiled script.
 
-use std::{fs, path::Path, sync::OnceLock};
+use std::{fs, path::Path};
 
 use argent_runtime::Artifact;
 use kaa_devkit_argent::Controller;
@@ -47,8 +47,7 @@ fn sources_but(except: &str) -> Vec<String> {
 
 /// The shipped script.
 fn built() -> &'static Artifact {
-    static SHIPPED: OnceLock<Artifact> = OnceLock::new();
-    SHIPPED.get_or_init(|| SchnorrMasked::artifact().unwrap())
+    SchnorrMasked::app().unwrap()
 }
 
 /// Set `KAA_UPDATE_GENERATED=1` to rewrite `generated/` instead of comparing against it.
