@@ -12,7 +12,7 @@
 
 use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
+use kaa_devkit_argent::{Controller, SigScheme, Spend};
 use kaa_devkit_wallet::{AddressExt, Coin, Live, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -36,11 +36,6 @@ pub fn scripts() -> &'static Artifact {
     Schnorr::app().unwrap()
 }
 
-/// A kit over the sigscheme's app alone.
-pub fn kit() -> Kit<'static> {
-    Kit::new(&[scripts()]).unwrap()
-}
-
 /// The test key of `seed`: the secret key of 32 bytes `seed`. Public.
 pub fn key(seed: u8) -> Keypair {
     Keypair::from_seckey_slice(secp256k1::SECP256K1, &[seed; 32]).unwrap()
@@ -56,8 +51,8 @@ pub fn public(seed: u8) -> Word {
 // ---------------------------------------------------------------------------
 
 /// Fund a Schnorr sigscheme holding `key` and return it verified.
-pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Live<Schnorr> {
-    kit.open(tag, 1, Schnorr { key })
+pub fn open_controller(tag: u8, key: Word) -> Live<Schnorr> {
+    fund(tag, 1, Schnorr { key })
 }
 
 // ---------------------------------------------------------------------------
@@ -67,8 +62,6 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Live<Schnorr> {
 /// An account that names a Schnorr sigscheme directly. The controller holds the public key of
 /// `owner`. The account holds one coin of [`DEPOSIT`].
 pub struct Scene {
-    /// A kit over the sigscheme's app alone.
-    pub kit: Kit<'static>,
     /// The key the controller holds the public key of.
     pub owner: Keypair,
     /// The sigscheme the account names.
@@ -82,12 +75,11 @@ pub struct Scene {
 /// The scene. `tag` picks the funding coins and the owner's key, so two scenes of two tags share
 /// nothing.
 pub fn scene(tag: u8) -> Scene {
-    let kit = kit();
     let owner = key(tag);
-    let controller = open_controller(&kit, tag, Schnorr::of_key(&owner).key);
-    let account = kit.open_account(tag, controller.id);
-    let coin = kit.deposit(account.id, tag, DEPOSIT);
-    Scene { kit, owner, controller, account, coin }
+    let controller = open_controller(tag, Schnorr::of_key(&owner).key);
+    let account = fund_account(tag, controller.id);
+    let coin = deposit(account.id, tag, DEPOSIT);
+    Scene { owner, controller, account, coin }
 }
 
 impl Scene {
@@ -101,14 +93,14 @@ impl Scene {
     /// The payment most tests start from: 6 KAS to whoever built it and the rest, less the fee,
     /// back at the account's address. The key stays.
     pub fn payment(&self) -> Plan {
-        let change = self.kit.change(self.account.id, DEPOSIT - 6 * KAS - FEE);
+        let change = change_at(self.account.id, DEPOSIT - 6 * KAS - FEE);
         self.plan(self.controller.state.key, vec![pay(6 * KAS), change])
     }
 
     /// `plan` signed by the owner and assembled by the library, with the spent entries. The library
     /// runs every input when it assembles, so this is for a transaction that passes.
     pub fn signed(&self, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
-        let tx = plan.assemble_with(&self.kit, |m| Schnorr::sign(&self.owner, m)).unwrap();
+        let tx = plan.assemble_with(|m| Schnorr::sign(&self.owner, m)).unwrap();
         (tx, plan.entries())
     }
 }
@@ -120,14 +112,13 @@ impl Scene {
 /// The signature script that spends a controller holding `state` with `signature`, beside the
 /// caller that `caller_ref` names, and leaves it holding `next_key`.
 pub fn signature_script(
-    kit: &Kit<'_>,
     state: &Schnorr,
     caller_ref: &CallerRef,
     signature: &[u8; SCHNORR_SIGNATURE_SIZE],
     next_key: Word,
 ) -> Vec<u8> {
     let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-    state.signature_script(kit, "authorize", caller_ref, &args).unwrap()
+    state.signature_script("authorize", caller_ref, &args).unwrap()
 }
 
 /// Sign exactly `tx` at input `index` with `keypair`, as the controller `controller` that leaves
@@ -135,7 +126,6 @@ pub fn signature_script(
 /// `keypair` can do this for any transaction. A test uses it to sign what the library would not
 /// assemble, or to sign as a stranger.
 pub fn sign_exactly(
-    kit: &Kit<'_>,
     tx: &mut Transaction,
     entries: &[UtxoEntry],
     index: usize,
@@ -144,7 +134,7 @@ pub fn sign_exactly(
     next_key: Word,
 ) {
     let signature = sign(keypair, &tx.signing_hash(entries, index).unwrap());
-    put_signature(kit, tx, index, controller, &signature, next_key);
+    put_signature(tx, index, controller, &signature, next_key);
 }
 
 /// Write the witness of `controller` at input `index` with `signature`, whatever it was made for
@@ -154,7 +144,6 @@ pub fn sign_exactly(
 /// witness with a stand-in and puts the push of `signature` where the stand-in's stands
 /// ([`replace_push`]).
 pub fn put_signature(
-    kit: &Kit<'_>,
     tx: &mut Transaction,
     index: usize,
     controller: &Live<Schnorr>,
@@ -163,10 +152,10 @@ pub fn put_signature(
 ) {
     let state = &controller.state;
     tx.inputs[index].signature_script = match <&[u8; SCHNORR_SIGNATURE_SIZE]>::try_from(signature) {
-        Ok(signature) => signature_script(kit, state, &ONLY_SPENT, signature, next_key),
+        Ok(signature) => signature_script(state, &ONLY_SPENT, signature, next_key),
         Err(_) => {
             const STAND_IN: [u8; SCHNORR_SIGNATURE_SIZE] = [0x5a; SCHNORR_SIGNATURE_SIZE];
-            let encoded = signature_script(kit, state, &ONLY_SPENT, &STAND_IN, next_key);
+            let encoded = signature_script(state, &ONLY_SPENT, &STAND_IN, next_key);
             replace_push(&encoded, &STAND_IN, signature)
         }
     };

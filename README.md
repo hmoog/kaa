@@ -342,7 +342,7 @@ and the devkit is what wallets and controllers build with. Each crate is
 | [`core/account`](core/account/README.md) | `kaa-core-account` | The account script and the address script, `Account` and `Address`, without `std`, for a zkVM too. |
 | [`core/txscript`](core/txscript/README.md) | `kaa-core-txscript` | Kaspa's transaction scripts, written without `std`: the opcodes, an assembler that writes script code out at compile time, in which the account is written, and pay to script hash. |
 | [`devkit/wallet`](devkit/wallet/README.md) | `kaa-devkit-wallet` | What a wallet holds of an account and checks before it signs, without Argent. |
-| [`devkit/argent`](devkit/argent/README.md) | `kaa-devkit-argent` | The kit wallets and controllers build transactions with, on the Argent runtime. |
+| [`devkit/argent`](devkit/argent/README.md) | `kaa-devkit-argent` | What wallets and controllers build transactions with, on the Argent runtime. |
 | `examples/` | `kaa-examples-…` | The [examples](#examples), built on the framework. |
 | [`testing`](testing/README.md) | `kaa-testing` | What the tests, walkthroughs and benchmarks share. |
 | `upstream/` | | Argent and the KCC-20 reference token, as submodules. |

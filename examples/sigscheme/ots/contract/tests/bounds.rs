@@ -12,7 +12,6 @@
 //! such spends. They are no limits the tests assert.
 
 use kaa_core_account::Account;
-use kaa_devkit_argent::Kit;
 use kaa_devkit_wallet::{Coin, Live};
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_testing::*;
@@ -20,8 +19,8 @@ use kaa_testing::Measurement;
 use kaspa_consensus_core::tx::TransactionOutput;
 
 /// `count` deposits that together hold `total`.
-fn deposits(kit: &Kit<'_>, account: &Live<Account>, count: usize, total: u64) -> Vec<Coin> {
-    (0..count).map(|i| kit.deposit(account.id, 0x80 + i as u8, total / count as u64)).collect()
+fn deposits(account: &Live<Account>, count: usize, total: u64) -> Vec<Coin> {
+    (0..count).map(|i| deposit(account.id, 0x80 + i as u8, total / count as u64)).collect()
 }
 
 /// `count` payments that together take everything `coins` hold but the fixtures' fee.
@@ -36,13 +35,13 @@ fn payments(coins: &[Coin], count: usize) -> Vec<TransactionOutput> {
 /// A spend of `count` deposits holding `total` to `payees` payees, for the fixtures' fee, signed
 /// and assembled, and checked as a mempool would: every script under its committed budget, the mass
 /// limits and the relay fee floor.
-fn relayable(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurement {
+fn relayable(count: usize, payees: usize, total: u64) -> Measurement {
     let chain = Chain::new(0x10, 2);
-    let (account, sigscheme): (Live<Account>, Live<Ots>) = open_account(kit, 0x71, chain.head());
-    let coins = deposits(kit, &account, count, total);
+    let (account, sigscheme): (Live<Account>, Live<Ots>) = open_account(0x71, chain.head());
+    let coins = deposits(&account, count, total);
     let outputs = payments(&coins, payees);
     let plan: Plan = spend(&account, &sigscheme, chain.after(0), coins, outputs);
-    let tx = plan.assemble_relayable(kit, &signature(kit, &plan, chain.key(0))).unwrap();
+    let tx = plan.assemble_relayable(&signature(&plan, chain.key(0))).unwrap();
     let measured = Measurement::take(&tx, &plan.entries()).unwrap();
     println!(
         "{count} coins, {payees} payees: {} inputs, {} outputs, {} tx bytes, controller {} script units, compute mass {}, relay floor {} sompi",
@@ -58,7 +57,7 @@ fn relayable(kit: &Kit<'_>, count: usize, payees: usize, total: u64) -> Measurem
 
 #[test]
 fn a_spend_of_thirty_two_inputs_passes() {
-    let measured = relayable(&kit(), 30, 1, 70 * KAS);
+    let measured = relayable(30, 1, 70 * KAS);
     assert_eq!((measured.inputs, measured.outputs), (32, 3));
 }
 
@@ -66,7 +65,7 @@ fn a_spend_of_thirty_two_inputs_passes() {
 fn a_spend_of_fourteen_outputs_passes() {
     // Larger payees than elsewhere, so that small outputs do not raise the relay floor above the
     // fixtures' fee.
-    let measured = relayable(&kit(), 1, 12, 700 * KAS);
+    let measured = relayable(1, 12, 700 * KAS);
     assert_eq!((measured.inputs, measured.outputs), (3, 14));
 }
 
@@ -74,12 +73,9 @@ fn a_spend_of_fourteen_outputs_passes() {
 fn the_controller_runs_the_same_units_however_large_the_spend() {
     // The engine charges the script the same for the signing hash and for the check of the
     // signature, whatever the transaction.
-    let kit = kit();
     let units: Vec<u64> = [(1, 1), (30, 1), (1, 12)]
         .into_iter()
-        .map(|(count, payees)| {
-            relayable(&kit, count, payees, 700 * KAS).script_units[AT_CONTROLLER]
-        })
+        .map(|(count, payees)| relayable(count, payees, 700 * KAS).script_units[AT_CONTROLLER])
         .collect();
     let (low, high) = (units.iter().min().unwrap(), units.iter().max().unwrap());
     println!("controller script units: {units:?}");

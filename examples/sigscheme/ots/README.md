@@ -76,18 +76,18 @@ The two crates add this sigscheme to `Spend` of
 
 | Item | What it is |
 | --- | --- |
-| `Ots` | What the sigscheme holds: its public key. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::app` is the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too, and its key is whatever implements `Signer`: the `Journal`. In the contract crate. |
+| `Ots` | What the sigscheme holds: its public key. It is a `Controller` of kaa-devkit-argent: `Ots::genesis` opens one, and `Ots::verify_genesis` checks an opening and gives its output, a `Live<Ots>`. `Ots::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too, and its key is whatever implements `Signer`: the `Journal`. In the contract crate. |
 | `Journal` | The signing journal of one key chain: what signs for a spend of this sigscheme, through `Journal::authorize`. In the wallet crate. |
-| `Error` | Each crate has its own. The contract crate's says why it refuses a state or a spend. The wallet crate's says why it refuses a journal or to sign with one, one variant for each reason, and its `Result` is the result of the journal's functions. What the kit refuses of a spend or its transaction is the wallet crate's `Error::Devkit`. A refusal of the wallet crate that passes through the kit comes back as itself: `Error::from` takes it out of a `kaa_devkit_argent::Error`. |
+| `Error` | Each crate has its own. The contract crate's says why it refuses a state or a spend. The wallet crate's says why it refuses a journal or to sign with one, one variant for each reason, and its `Result` is the result of the journal's functions. What the devkit refuses of a spend or its transaction is the wallet crate's `Error::Devkit`. A refusal of the wallet crate that passes through the devkit comes back as itself: `Error::from` takes it out of a `kaa_devkit_argent::Error`. |
 
 A wallet follows this flow:
 
-1. **Open.** `Journal::create` makes a journal, and `Journal::head` is the
-   first public key of its key chain. `Ots::genesis` opens a sigscheme holding
-   that public key, and `Ots::verify_genesis` checks the opening.
-   `Kit::account_genesis` opens the account that names the sigscheme, and
-   `AccountExt::verify_genesis` checks it. The address follows from the
-   account ID.
+1. **Open.** `Journal::create` makes a journal, and `Journal::head` is
+   the first public key of its key chain. `Ots::genesis` opens a
+   sigscheme holding that public key, and `Ots::verify_genesis` checks
+   the opening. `Controller::account_genesis` opens the account that
+   names the sigscheme, and `AccountExt::verify_genesis` checks it. The
+   address follows from the account ID.
 2. **Pay.** `Journal::next` gives what the sigscheme holds after the
    payment: the next public key of the chain. The payment is a `Spend`,
    laid into an Argent `TxContext` (`TxContextExt::spend`), and the
@@ -99,8 +99,8 @@ A wallet follows this flow:
 
    ```rust
    let spend = Spend::new(&account, &sigscheme, wallet.next(&sigscheme.state)?).coins(coins);
-   let context = TxContext::new().spend(&kit, &spend)?.output(payee, None, amount);
-   let authorized = wallet.authorize(&kit, &spend, context)?;
+   let context = TxContext::new().spend(&spend)?.output(payee, None, amount);
+   let authorized = wallet.authorize(&spend, context)?;
    let (account, sigscheme) = spend.successors(&authorized.transaction)?;
    ```
 

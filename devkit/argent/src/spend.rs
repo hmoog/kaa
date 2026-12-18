@@ -9,8 +9,8 @@
 //!    whatever else the transaction holds, and leaves the sigscheme's witness open.
 //! 2. [`Spend::message`] runs every check of the library on that transaction and gives what the
 //!    sigscheme's key signs for it. The key signs.
-//! 3. [`TxContextExt::signature`] puts the signature into the witness, and [`Kit::assemble`] or
-//!    [`Kit::assemble_relayable`] builds the transaction and runs every input.
+//! 3. [`TxContextExt::signature`] puts the signature into the witness, and [`Spend::assemble`] or
+//!    [`Spend::assemble_relayable`] builds the transaction and runs every input.
 //!
 //! The checks refuse a transaction in which a covenant among the inputs is not one the spend
 //! spends: the signature covers the whole transaction.
@@ -19,7 +19,7 @@
 //! the engine's signing hash of its input, how it signs, the arguments of its witness, and what it
 //! refuses beyond the checks here.
 
-use argent_runtime::{ContextInput, EntryArgs, EntryCall, TxContext, args};
+use argent_runtime::{Artifact, ContextInput, EntryArgs, EntryCall, TxBuilder, TxContext, args};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy, TransactionExt, Word};
 use kaspa_consensus_core::{
@@ -32,7 +32,7 @@ use kaspa_consensus_core::{
 };
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 
-use crate::{Error, Kit, LiveExt, Result, SigScheme, TxContextExt, kcc20::Transfer};
+use crate::{Error, LiveExt, Result, SigScheme, TxContextExt, builder, kcc20::Transfer};
 
 /// What one signature authorizes: the account and what happens to it, the controllers between it
 /// and the one that signs, the controller that signs, and what the spend takes at the account's
@@ -141,10 +141,10 @@ impl<S: SigScheme> Spend<S> {
     /// afterwards ([`crate::Controller::check`]), and the sigscheme has no objection of its own
     /// ([`SigScheme::check_spend`]). What a policy names, asks and answers is taken as its
     /// [`Policy`] says it.
-    pub fn check(&self, kit: &Kit<'_>) -> Result<()> {
+    pub fn check(&self) -> Result<()> {
         self.account.check()?;
         let mut changed = self.changes_account()?;
-        self.sigscheme.check(kit)?;
+        self.sigscheme.check()?;
         let mut seen = vec![self.account.id, self.sigscheme.id];
         for (at, policy) in self.path.iter().enumerate() {
             if policy.id == Hash::default() || policy.coin.utxo.covenant_id != Some(policy.id) {
@@ -167,7 +167,7 @@ impl<S: SigScheme> Spend<S> {
         self.check_way()?;
         self.check_names()?;
         Address::try_new(self.account.id)?.check_coins(&self.coins)?;
-        Transfer::check_all(kit, self.account.id, &self.transfers, !self.coins.is_empty())?;
+        Transfer::check_all(self.account.id, &self.transfers, !self.coins.is_empty())?;
         self.next_state
             .check(self.sigscheme.id)
             .map_err(|error| Error::NextState(Box::new(error)))?;
@@ -177,18 +177,37 @@ impl<S: SigScheme> Spend<S> {
     /// What the signing controller's key signs for this spend in the transaction `context`
     /// describes, after every check of the spend and of the transaction. `context` holds the spend
     /// ([`TxContextExt::spend`]).
-    pub fn message(&self, kit: &Kit<'_>, context: &TxContext<'_>) -> Result<S::Message> {
-        self.check(kit)?;
-        S::message(self, self.checked(kit, &kit.build_unsigned(context)?)?)
+    pub fn message(&self, context: &TxContext<'_>) -> Result<S::Message> {
+        self.check()?;
+        S::message(self, self.checked(&self.builder()?.build_unsigned(context)?)?)
+    }
+
+    /// The transaction `context` describes without witnesses, compute budgets or storage mass: what
+    /// the engine's signing hash covers.
+    pub fn unsigned(&self, context: &TxContext<'_>) -> Result<Transaction> {
+        Ok(self.builder()?.build_unsigned(context)?.tx)
+    }
+
+    /// Build the transaction `context` describes, which holds this spend with its signature in
+    /// ([`TxContextExt::signature`]): the Argent runtime fills every witness, runs every input in
+    /// the script engine and commits its compute budget, and the storage mass is committed after.
+    /// Refused while the witness is open ([`Error::Unsigned`]).
+    pub fn assemble(&self, context: &TxContext<'_>) -> Result<Transaction> {
+        builder::assemble(&self.builder()?, context)
+    }
+
+    /// [`Spend::assemble`], and require what a node's mempool would: every script passes under its
+    /// committed budget, mass is within limits, and the fee reaches the default relay floor. This
+    /// is the library's own arithmetic, not a node's.
+    pub fn assemble_relayable(&self, context: &TxContext<'_>) -> Result<Transaction> {
+        let tx = self.assemble(context)?;
+        tx.check_relay(&context.entries())?;
+        Ok(tx)
     }
 
     /// [`TxContextExt::spend`] of this spend on `context`.
-    pub(crate) fn append<'a>(
-        &self,
-        mut context: TxContext<'a>,
-        kit: &Kit<'_>,
-    ) -> Result<TxContext<'a>> {
-        self.check(kit)?;
+    pub(crate) fn append<'a>(&self, mut context: TxContext<'a>) -> Result<TxContext<'a>> {
+        self.check()?;
         let mut changed = self.changes_account()?;
         context = context.account(&self.account, self.account_operation)?;
         for policy in &self.path {
@@ -230,7 +249,7 @@ impl<S: SigScheme> Spend<S> {
             context = context.coin(self.account.id, coin)?;
         }
         for transfer in &self.transfers {
-            context = transfer.append(context, kit, self.account.id, coin)?;
+            context = transfer.append(context, self.account.id, coin)?;
         }
         Ok(context)
     }
@@ -334,12 +353,7 @@ impl<S: SigScheme> Spend<S> {
     /// - no output pays to a script that no transaction can spend: one the script engine's
     ///   `is_unspendable` names, or the address of account ID zero ([`Address::default`]), which no
     ///   account has.
-    fn check_transaction(
-        &self,
-        kit: &Kit<'_>,
-        tx: &Transaction,
-        entries: &[UtxoEntry],
-    ) -> Result<()> {
+    fn check_transaction(&self, tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
         tx.check_entries(entries)?;
         let spent = self.inputs();
         for coin in &spent {
@@ -357,7 +371,7 @@ impl<S: SigScheme> Spend<S> {
             policy.check_laid_in(tx, tx.input_index(&policy.coin.outpoint)?)?;
         }
         self.check_other_inputs(tx, entries, &spent)?;
-        self.check_made(kit, tx, &spent)?;
+        self.check_made(tx, &spent)?;
 
         let nobody = Address::default().script_public_key();
         for output in &tx.outputs {
@@ -397,7 +411,7 @@ impl<S: SigScheme> Spend<S> {
 
     /// The outputs of `tx` that continue a lineage of the spend's inputs (`spent`) are exactly the
     /// ones the spend makes, wherever they stand, and those of each transfer keep their order.
-    fn check_made(&self, kit: &Kit<'_>, tx: &Transaction, spent: &[&Coin]) -> Result<()> {
+    fn check_made(&self, tx: &Transaction, spent: &[&Coin]) -> Result<()> {
         let mut made = Vec::new();
         if let Some(next) = self.next_account()? {
             let index = tx.input_index(&self.account.coin.outpoint)?;
@@ -407,12 +421,11 @@ impl<S: SigScheme> Spend<S> {
             made.push(policy.successor_output(tx.input_index(&policy.coin.outpoint)?)?);
         }
         let sigscheme = tx.input_index(&self.sigscheme.coin.outpoint)?;
-        let script = self.next_state.script_public_key(kit)?;
+        let script = self.next_state.script_public_key()?;
         made.push(self.sigscheme.coin.successor_output(script, self.sigscheme.id, sigscheme)?);
         let mut transfers = Vec::new();
         for transfer in &self.transfers {
-            let outputs =
-                transfer.created(kit, tx.input_index(&transfer.inputs[0].coin.outpoint)?)?;
+            let outputs = transfer.created(tx.input_index(&transfer.inputs[0].coin.outpoint)?)?;
             transfers.push(made.len()..made.len() + outputs.len());
             made.extend(outputs);
         }
@@ -440,12 +453,20 @@ impl<S: SigScheme> Spend<S> {
     /// Every check of the transaction `unsigned`, which holds no witness yet, then the engine's
     /// signing hash of the signing controller's input in it, hash type "all": what a signature over
     /// this spend covers.
-    fn checked(&self, kit: &Kit<'_>, unsigned: &MutableTransaction<Transaction>) -> Result<Word> {
+    fn checked(&self, unsigned: &MutableTransaction<Transaction>) -> Result<Word> {
         let entries: Option<Vec<UtxoEntry>> = unsigned.entries.iter().cloned().collect();
         let entries = entries.ok_or(kaa_devkit_wallet::Error::Entries)?;
         let tx = &unsigned.tx;
-        self.check_transaction(kit, tx, &entries)?;
+        self.check_transaction(tx, &entries)?;
         tx.fee(&entries)?;
         Ok(tx.signing_hash(&entries, tx.input_index(&self.sigscheme.coin.outpoint)?)?)
+    }
+
+    /// The Argent runtime's builder over the apps the spend runs: its sigscheme's, and the program
+    /// of each token it moves.
+    fn builder(&self) -> Result<TxBuilder<'static>> {
+        let tokens: Vec<&'static Artifact> =
+            self.transfers.iter().map(|transfer| &transfer.token.artifact).collect();
+        builder::over(S::app()?, tokens)
     }
 }

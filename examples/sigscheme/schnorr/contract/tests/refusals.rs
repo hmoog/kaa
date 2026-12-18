@@ -80,7 +80,6 @@ fn a_signature_by_another_key_is_refused() {
     // hash of the controller's input, of the owner's payment and of one redirected to the stranger.
     // Both are refused by the controller and by nothing else.
     let scene = scene(0x23);
-    let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let stranger = key(0x24);
     for tx in [
@@ -89,7 +88,6 @@ fn a_signature_by_another_key_is_refused() {
     ] {
         let mut theirs = tx.clone();
         sign_exactly(
-            kit,
             &mut theirs,
             &entries,
             AT_CONTROLLER,
@@ -102,7 +100,6 @@ fn a_signature_by_another_key_is_refused() {
         // the same.
         let mut kept = tx.clone();
         sign_exactly(
-            kit,
             &mut kept,
             &entries,
             AT_CONTROLLER,
@@ -120,7 +117,6 @@ fn a_signature_made_for_another_transaction_is_refused() {
     // account and controller: one with another payee amount, or one that pays everything out. Each
     // is refused by the controller, and by nothing else.
     let scene = scene(0x25);
-    let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let others = [
         scene.plan(scene.controller.state.key, vec![pay(5 * KAS), pay(DEPOSIT - 5 * KAS - FEE)]),
@@ -129,10 +125,9 @@ fn a_signature_made_for_another_transaction_is_refused() {
     for other in others {
         let (theirs, _) = scene.signed(&other);
         // Their signature in this transaction.
-        let signature = other.sign(kit, &scene.owner).unwrap();
+        let signature = other.sign(&scene.owner).unwrap();
         let mut swapped = tx.clone();
         put_signature(
-            kit,
             &mut swapped,
             AT_CONTROLLER,
             &scene.controller,
@@ -171,7 +166,6 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
     // checks against that hash, and as 65 bytes with its own type byte, because the script refuses
     // a signature of that length on entry.
     let scene = scene(0x26);
-    let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let redirected =
         changed(&tx, |tx| tx.outputs[AT_PAYEE].script_public_key = ScriptPublicKey::other());
@@ -191,7 +185,6 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
 
         let mut bare = redirected.clone();
         put_signature(
-            kit,
             &mut bare,
             AT_CONTROLLER,
             &scene.controller,
@@ -202,7 +195,6 @@ fn a_witness_cannot_choose_a_weaker_hash_type() {
         let mut typed = redirected.clone();
         let with_type = [&signature[..], &[byte]].concat();
         put_signature(
-            kit,
             &mut typed,
             AT_CONTROLLER,
             &scene.controller,
@@ -221,7 +213,6 @@ fn signatures_of_the_wrong_length_are_refused() {
     // refused by the controller, before any signature check: the script checks the length of the
     // argument on entry.
     let scene = scene(0x27);
-    let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let good = sign(&scene.owner, &tx.signing_hash(&entries, AT_CONTROLLER).unwrap());
     let wrong: [Vec<u8>; 6] = [
@@ -235,7 +226,6 @@ fn signatures_of_the_wrong_length_are_refused() {
     for signature in wrong {
         let mut tx = tx.clone();
         put_signature(
-            kit,
             &mut tx,
             AT_CONTROLLER,
             &scene.controller,
@@ -251,14 +241,7 @@ fn signatures_of_the_wrong_length_are_refused() {
     }
     // The 64 bytes themselves pass.
     let mut tx = tx.clone();
-    put_signature(
-        kit,
-        &mut tx,
-        AT_CONTROLLER,
-        &scene.controller,
-        &good,
-        scene.controller.state.key,
-    );
+    put_signature(&mut tx, AT_CONTROLLER, &scene.controller, &good, scene.controller.state.key);
     tx.assert_accepted(&entries);
 }
 
@@ -270,7 +253,6 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
     // account: each is refused by the controller. The coin the stranger appends is signed over the
     // changed transaction and passes.
     let scene = scene(0x28);
-    let kit = &scene.kit;
     let (tx, entries) = signed(&scene);
     let theirs = Coin::funding(0x29, 0, KAS);
     let appended = |with_output: bool| {
@@ -302,7 +284,7 @@ fn nothing_can_be_added_to_or_taken_from_the_signed_transaction() {
     without.assert_refused_by(&entries[..AT_COIN], &[AT_CONTROLLER]);
 
     // Another coin of the same account in its place, of the same value.
-    let other: Coin = kit.deposit(scene.account.id, 0x2a, DEPOSIT);
+    let other: Coin = deposit(scene.account.id, 0x2a, DEPOSIT);
     assert_ne!(other.outpoint, scene.coin.outpoint);
     let swapped = changed(&tx, |tx| tx.inputs[AT_COIN].previous_outpoint = other.outpoint);
     let mut swapped_entries = entries.clone();

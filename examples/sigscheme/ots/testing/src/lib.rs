@@ -7,7 +7,7 @@
 use argent_runtime::{ArgValue, Artifact, ArtifactValue, args};
 use kaa_core_account::{Account, AccountOperation, CallerRef};
 use kaa_devkit_argent::{
-    ArtifactExt, Controller, Kit, Result, Spend,
+    ArtifactExt, Controller, Result, Spend,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
@@ -30,46 +30,25 @@ pub type Plan = kaa_testing::Plan<Ots>;
 /// The journal over a [`Plan`]: the plan's spend in the plan's transaction.
 pub trait JournalTestExt {
     /// [`Journal::sign`] for the plan's spend in the plan's transaction.
-    fn sign_plan(
-        &self,
-        kit: &Kit<'_>,
-        plan: &Plan,
-    ) -> kaa_examples_sigscheme_ots_wallet::Result<Signature>;
+    fn sign_plan(&self, plan: &Plan) -> kaa_examples_sigscheme_ots_wallet::Result<Signature>;
 
     /// [`Journal::authorize`] for the plan's spend in the plan's transaction.
-    fn authorize_plan(
-        &self,
-        kit: &Kit<'_>,
-        plan: &Plan,
-    ) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized>;
+    fn authorize_plan(&self, plan: &Plan) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized>;
 }
 
 impl JournalTestExt for Journal {
-    fn sign_plan(
-        &self,
-        kit: &Kit<'_>,
-        plan: &Plan,
-    ) -> kaa_examples_sigscheme_ots_wallet::Result<Signature> {
-        self.sign(kit, &plan.spend, &plan.context(kit)?)
+    fn sign_plan(&self, plan: &Plan) -> kaa_examples_sigscheme_ots_wallet::Result<Signature> {
+        self.sign(&plan.spend, &plan.context()?)
     }
 
-    fn authorize_plan(
-        &self,
-        kit: &Kit<'_>,
-        plan: &Plan,
-    ) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized> {
-        self.authorize(kit, &plan.spend, plan.context(kit)?)
+    fn authorize_plan(&self, plan: &Plan) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized> {
+        self.authorize(&plan.spend, plan.context()?)
     }
 }
 
 /// The compiled app of the one-time-signature sigscheme, as its crate ships it.
 pub fn scripts() -> &'static Artifact {
     Ots::app().unwrap()
-}
-
-/// A kit over the one-time-signature sigscheme alone.
-pub fn kit() -> Kit<'static> {
-    Kit::new(&[scripts()]).unwrap()
 }
 
 /// A chain of one-time keys: the order a wallet signs in. `public_keys[i]` is the public key of
@@ -108,15 +87,15 @@ impl Chain {
 }
 
 /// Fund a one-time-signature sigscheme holding `public_key` and return it verified.
-pub fn open_ots(kit: &Kit<'_>, tag: u8, public_key: Word) -> Live<Ots> {
-    kit.open(tag, 1, Ots { public_key })
+pub fn open_ots(tag: u8, public_key: Word) -> Live<Ots> {
+    fund(tag, 1, Ots { public_key })
 }
 
 /// Open an account that names a one-time-signature sigscheme holding `public_key`, and return both
 /// verified.
-pub fn open_account(kit: &Kit<'_>, tag: u8, public_key: Word) -> (Live<Account>, Live<Ots>) {
-    let sigscheme = open_ots(kit, tag, public_key);
-    (kit.open_account(tag, sigscheme.id), sigscheme)
+pub fn open_account(tag: u8, public_key: Word) -> (Live<Account>, Live<Ots>) {
+    let sigscheme = open_ots(tag, public_key);
+    (fund_account(tag, sigscheme.id), sigscheme)
 }
 
 /// A spend of `account`, which names `sigscheme`, that leaves the account as it is.
@@ -132,13 +111,13 @@ pub fn spend(
 }
 
 /// Sign a spend with a raw one-time key. No journal: tests only.
-pub fn signature(kit: &Kit<'_>, spend: &Plan, key: SigningKey) -> Signature {
-    key.sign(&spend.message(kit).unwrap().sighash)
+pub fn signature(spend: &Plan, key: SigningKey) -> Signature {
+    key.sign(&spend.message().unwrap().sighash)
 }
 
 /// Sign and assemble a spend with a raw one-time key.
-pub fn signed(kit: &Kit<'_>, spend: &Plan, key: SigningKey) -> Transaction {
-    spend.assemble(kit, &signature(kit, spend, key)).unwrap()
+pub fn signed(spend: &Plan, key: SigningKey) -> Transaction {
+    spend.assemble(&signature(spend, key)).unwrap()
 }
 
 /// A spend with the account and the controller it names as inputs 0 and 1, described piece by
@@ -166,7 +145,7 @@ pub struct Raw {
 impl Raw {
     /// The honest layout: the two successors, then `outputs`, then the token outputs. The coins,
     /// then the token inputs.
-    pub fn honest(kit: &Kit<'_>, plan: &Plan) -> Self {
+    pub fn honest(plan: &Plan) -> Self {
         let account = plan.account.id;
         let mut outputs = vec![
             TransactionOutput::with_covenant(
@@ -176,12 +155,12 @@ impl Raw {
             ),
             TransactionOutput::with_covenant(
                 plan.sigscheme.coin.utxo.amount,
-                plan.next_state.script_public_key(kit).unwrap(),
+                plan.next_state.script_public_key().unwrap(),
                 Some(CovenantBinding::new(AT_CONTROLLER as u16, plan.sigscheme.id)),
             ),
         ];
         // The outputs of the spend's own choosing, then the token outputs.
-        let tokens = tokens_created(kit, &plan.transfers, FIRST_FREE + plan.coins.len()).unwrap();
+        let tokens = tokens_created(&plan.transfers, FIRST_FREE + plan.coins.len()).unwrap();
         outputs.extend(plan.outputs.iter().chain(&tokens).cloned());
         // The coins, then the token inputs.
         let mut extras: Vec<Input> =
@@ -240,7 +219,7 @@ impl Raw {
 
     /// Build the transaction with `signature` in the controller's witness, whatever it was made
     /// for: everything in the witness but the one-time signature fits the layout.
-    pub fn build(&self, kit: &Kit<'_>, signature: &Signature) -> Transaction {
+    pub fn build(&self, signature: &Signature) -> Transaction {
         let mut inputs = vec![
             Input {
                 coin: self.account.coin.clone(),
@@ -249,7 +228,6 @@ impl Raw {
             Input {
                 coin: self.sigscheme.coin.clone(),
                 signature_script: signature_script(
-                    kit,
                     &self.sigscheme.state,
                     &self.caller_ref(),
                     self.next_public_key,
@@ -263,8 +241,8 @@ impl Raw {
     }
 
     /// Sign exactly this layout with `key`, as a careless or coerced owner might, and build it.
-    pub fn owner_signed(&self, kit: &Kit<'_>, key: SigningKey) -> Transaction {
-        self.build(kit, &key.sign(&self.sighash()))
+    pub fn owner_signed(&self, key: SigningKey) -> Transaction {
+        self.build(&key.sign(&self.sighash()))
     }
 
     fn coins(&self) -> impl Iterator<Item = &Coin> {
@@ -278,7 +256,6 @@ impl Raw {
 /// `signature`, beside the caller that `caller_ref` names, and leaves it holding the public key
 /// `next_public_key`.
 pub fn signature_script(
-    kit: &Kit<'_>,
     state: &Ots,
     caller_ref: &CallerRef,
     next_public_key: Word,
@@ -286,7 +263,7 @@ pub fn signature_script(
 ) -> Result<Vec<u8>> {
     let args =
         [ArtifactValue::Bytes(next_public_key.to_vec()), ArtifactValue::Bytes(signature.bytes())];
-    state.signature_script(kit, "authorize", caller_ref, &args)
+    state.signature_script("authorize", caller_ref, &args)
 }
 
 /// The engine's signing hash of input `index`: the `m` a controller spent there signs.
@@ -298,7 +275,6 @@ pub fn sighash(tx: &Transaction, entries: &[UtxoEntry], index: usize) -> Word {
 /// `next_public_key` for its successor. It starts with the reference to the account at input
 /// `account`, only spent.
 pub fn put_witness(
-    kit: &Kit<'_>,
     tx: &mut Transaction,
     at: usize,
     account: usize,
@@ -307,12 +283,11 @@ pub fn put_witness(
     signature: &Signature,
 ) {
     let caller_ref = CallerRef::new(account as u16, false).unwrap();
-    put_witness_asked(kit, tx, at, sigscheme, next_public_key, signature, &caller_ref);
+    put_witness_asked(tx, at, sigscheme, next_public_key, signature, &caller_ref);
 }
 
 /// [`put_witness`] with a witness that starts with `caller_ref`.
 pub fn put_witness_asked(
-    kit: &Kit<'_>,
     tx: &mut Transaction,
     at: usize,
     sigscheme: &Ots,
@@ -321,7 +296,7 @@ pub fn put_witness_asked(
     caller_ref: &CallerRef,
 ) {
     tx.inputs[at].signature_script =
-        signature_script(kit, sigscheme, caller_ref, next_public_key, signature).unwrap();
+        signature_script(sigscheme, caller_ref, next_public_key, signature).unwrap();
     tx.finalize();
 }
 
@@ -352,11 +327,6 @@ pub fn assert_not_well_bound(tx: &Transaction, entries: &[UtxoEntry]) {
 // KCC-20. The token program is the reference implementation's: its source, compiled here and taken
 // only because the result is the program it publishes, byte for byte.
 // ---------------------------------------------------------------------------
-
-/// The kit of a wallet that also knows the token program.
-pub fn token_kit() -> Kit<'static> {
-    Kit::holding(&[scripts()], &[Token::reference()]).unwrap()
-}
 
 /// A token input's witness, written with no help from the Argent runtime. It holds no secret: the
 /// program, the new states and a path byte for the input that leads a transfer, and for a token
@@ -411,7 +381,6 @@ pub fn token_witnesses(transfers: &[Transfer], coins: usize) -> Vec<Vec<u8>> {
 
 /// `outputs` as token outputs of `token_id` that input `leader` admits.
 pub fn token_outputs(
-    kit: &Kit<'_>,
     outputs: &[TokenOutput],
     leader: usize,
     token_id: Hash,
@@ -422,7 +391,7 @@ pub fn token_outputs(
         .map(|output| {
             TransactionOutput::with_covenant(
                 output.value,
-                Token::reference().script_public_key(kit, &output.state).unwrap(),
+                Token::reference().script_public_key(&output.state).unwrap(),
                 binding,
             )
         })

@@ -13,8 +13,8 @@ use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, UtxoEntry};
 /// The owner's payment, signed and assembled, with what it spends and its signature.
 fn signed(scene: &Scene) -> (Transaction, Vec<UtxoEntry>, Signature) {
     let plan = scene.payment();
-    let signature = plan.sign(&scene.kit, &scene.owner).unwrap();
-    let tx = plan.assemble(&scene.kit, &signature).unwrap();
+    let signature = plan.sign(&scene.owner).unwrap();
+    let tx = plan.assemble(&signature).unwrap();
     let entries = plan.entries();
     tx.assert_accepted(&entries);
     (tx, entries, signature)
@@ -62,20 +62,19 @@ fn no_other_signature_takes_its_place() {
     // refuses. The owner's signature over another payment from the same account and controller is
     // refused in this one, and this one's witness is refused in the other. Nothing else refuses.
     let scene = scene(0x23);
-    let kit = &scene.kit;
     let (tx, entries, _) = signed(&scene);
     let held = scene.controller.state.key;
 
     let mut theirs = tx.clone();
-    sign_exactly(kit, &mut theirs, &entries, AT_CONTROLLER, &scene.controller, &key(0x24), held);
+    sign_exactly(&mut theirs, &entries, AT_CONTROLLER, &scene.controller, &key(0x24), held);
     theirs.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let other = scene.plan(held, vec![pay(DEPOSIT - FEE)]);
-    let for_the_other = other.sign(kit, &scene.owner).unwrap();
+    let for_the_other = other.sign(&scene.owner).unwrap();
     let mut swapped = tx.clone();
-    put_signature(kit, &mut swapped, AT_CONTROLLER, &scene.controller, &for_the_other, held);
+    put_signature(&mut swapped, AT_CONTROLLER, &scene.controller, &for_the_other, held);
     swapped.assert_refused_by(&entries, &[AT_CONTROLLER]);
-    let mut back = other.assemble(kit, &for_the_other).unwrap();
+    let mut back = other.assemble(&for_the_other).unwrap();
     back.inputs[AT_CONTROLLER].signature_script = tx.inputs[AT_CONTROLLER].signature_script.clone();
     back.finalize();
     back.assert_refused_by(&other.entries(), &[AT_CONTROLLER]);
@@ -88,20 +87,19 @@ fn a_signature_that_is_changed_or_of_another_length_is_refused() {
     // one that is a byte short or a byte long, which the script refuses by its length before the
     // engine verifies anything. Nothing else refuses.
     let scene = scene(0x25);
-    let kit = &scene.kit;
     let (tx, entries, signature) = signed(&scene);
     let held = scene.controller.state.key;
     for at in [0, SlhDsa::SIGNATURE_LEN / 2, SlhDsa::SIGNATURE_LEN - 1] {
         let mut flipped = signature;
         flipped[at] ^= 1;
         let mut tx = tx.clone();
-        put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, &flipped, held);
+        put_signature(&mut tx, AT_CONTROLLER, &scene.controller, &flipped, held);
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
     let long = [&signature[..], &[0u8][..]].concat();
     for other in [&signature[..SlhDsa::SIGNATURE_LEN - 1], &long[..]] {
         let mut tx = tx.clone();
-        put_signature(kit, &mut tx, AT_CONTROLLER, &scene.controller, other, held);
+        put_signature(&mut tx, AT_CONTROLLER, &scene.controller, other, held);
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }

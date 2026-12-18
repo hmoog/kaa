@@ -78,12 +78,12 @@ The crate is used as the
 let next = SchnorrMasked::of_key(&next_keypair);
 let spend = Spend::new(&account, &controller, next).coins(coins);
 let context = TxContext::new()
-    .spend(&kit, &spend)?
+    .spend(&spend)?
     .output(payee, None, amount)
     .change(account.id, fee)?;
 // The signature reveals the x-only public key of `keypair`.
-let signature = SchnorrMasked::sign(&keypair, &spend.message(&kit, &context)?)?;
-let tx = kit.assemble_relayable(&context.signature(&spend, &signature)?)?;
+let signature = SchnorrMasked::sign(&keypair, &spend.message(&context)?)?;
+let tx = spend.assemble_relayable(&context.signature(&spend, &signature)?)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 
@@ -148,7 +148,7 @@ holds a secret or keeps track of the keys a wallet has revealed.
 | [`contract/src/lib.rs`](contract/src/lib.rs) | What the crate exports. |
 | [`contract/src/schnorr_masked.rs`](contract/src/schnorr_masked.rs) | `SchnorrMasked`: what the sigscheme holds, with its `commitment`, the only place in Rust that spells the tag, and what the sigscheme adds to the devkit's `Spend`: its signature, its witness and its check of the next commitment. |
 | [`contract/src/masked_signature.rs`](contract/src/masked_signature.rs) | `MaskedSignature`: the key a spend reveals and the signature by it. |
-| [`contract/src/error.rs`](contract/src/error.rs) | `Error`: the commitments the library refuses, which the kit carries as `Error::Controller`. |
+| [`contract/src/error.rs`](contract/src/error.rs) | `Error`: the commitments the library refuses, which the devkit carries as `Error::Controller`. |
 | [`contract/tests/spend.rs`](contract/tests/spend.rs) | Opening, paying, what a spend reveals and installs, and the library's checks. |
 | [`contract/tests/adversarial.rs`](contract/tests/adversarial.rs) | A payment the owner signed, changed or with its signature used elsewhere, and a competing spend by whoever holds the revealed key's secret. |
 | [`contract/tests/composition.rs`](contract/tests/composition.rs) | The sigscheme behind a recovery policy, with kaa-examples-policy-recovery-contract as a dev-dependency. |

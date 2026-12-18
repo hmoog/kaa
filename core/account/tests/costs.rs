@@ -9,15 +9,12 @@ use kaa_testing::{open::*, *};
 
 #[test]
 fn the_account_and_each_coin_at_the_address_cost_a_fixed_amount_under_every_controller() {
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x11);
-    let coins: Vec<_> =
-        (0..3).map(|index| kit.deposit(account.id, 0x20 + index, 5 * KAS)).collect();
+    let (account, controller) = open_account(0x11);
+    let coins: Vec<_> = (0..3).map(|index| deposit(account.id, 0x20 + index, 5 * KAS)).collect();
 
-    let (one, entries) =
-        spend(&kit, &account, &controller, Keep, &coins[..1], &[pay(5 * KAS - FEE)]);
+    let (one, entries) = spend(&account, &controller, Keep, &coins[..1], &[pay(5 * KAS - FEE)]);
     let one = Measurement::take(&one, &entries).unwrap();
-    let (three, entries) = spend(&kit, &account, &controller, Keep, &coins, &[pay(15 * KAS - FEE)]);
+    let (three, entries) = spend(&account, &controller, Keep, &coins, &[pay(15 * KAS - FEE)]);
     let three = Measurement::take(&three, &entries).unwrap();
 
     // The account's witness: its 89-byte script, which holds the controller ID, the one it names

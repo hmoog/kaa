@@ -37,7 +37,7 @@ struct Paid {
 fn paid() -> Paid {
     let scene = scene();
     let plan = scene.payment();
-    let tx = signed(&scene.kit, &plan, scene.key);
+    let tx = signed(&plan, scene.key);
     let entries = plan.entries();
     tx.assert_accepted(&entries);
     Paid { scene, tx, entries }
@@ -63,7 +63,6 @@ impl Paid {
         let scene = &self.scene;
         let mut tx = tx.clone();
         tx.inputs[AT_CONTROLLER].signature_script = witness_with_signature(
-            &scene.kit,
             &scene.sigscheme.state,
             &scene.key.public(),
             signature,
@@ -108,7 +107,6 @@ fn an_output_redirected_after_signing_is_refused() {
     let mut owned = paid.bent(|tx| tx.outputs[PAYEE].script_public_key = ScriptPublicKey::other());
     let scene = &paid.scene;
     sign_controller(
-        &scene.kit,
         &mut owned,
         &paid.entries,
         AT_CONTROLLER,
@@ -148,7 +146,7 @@ fn the_successors_cannot_be_changed() {
     // refuses. The controller's successor with less value is refused by the controller as well.
     let paid = paid();
     let scene = &paid.scene;
-    let elsewhere = open_controller(&scene.kit, 0x61, Key(0x66));
+    let elsewhere = open_controller(0x61, Key(0x66));
     let moved = Account::try_new(elsewhere.id).unwrap();
     let bent = paid.bent(|tx| {
         tx.inputs[AT_ACCOUNT].signature_script =
@@ -209,8 +207,8 @@ fn a_signature_made_for_another_transaction_is_refused() {
     let paid = paid();
     let scene = &paid.scene;
     let mut other = scene.payment();
-    other.outputs = vec![pay(5 * KAS), scene.kit.change(scene.account.id, 5 * KAS - FEE)];
-    let elsewhere = scene.key.sign(&other.signing_hash(&scene.kit).unwrap());
+    other.outputs = vec![pay(5 * KAS), change_at(scene.account.id, 5 * KAS - FEE)];
+    let elsewhere = scene.key.sign(&other.signing_hash().unwrap());
     let tx = paid.with_signature(&paid.tx, &elsewhere);
     tx.assert_refused_by(&paid.entries, &[AT_CONTROLLER]);
 
@@ -306,7 +304,6 @@ fn whoever_derives_the_secret_of_a_revealed_key_before_the_spend_confirms_can_sp
         .push(TransactionOutput::new(scene.coin.utxo.amount - FEE, ScriptPublicKey::other()));
     let (mut competing, entries) = layout.build();
     sign_controller(
-        &scene.kit,
         &mut competing,
         &entries,
         AT_CONTROLLER,

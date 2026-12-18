@@ -9,14 +9,14 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Account, Address};
-use kaa_devkit_argent::Kit;
+use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{Hash, tx::Transaction};
 
 /// The funding transaction of an account that names `controller`.
-fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction {
-    kit.account_genesis(
+fn account_genesis(tag: u8, controller: Hash) -> Transaction {
+    OpenController::account_genesis(
         &Coin::funding(tag, 3, RESERVE + FEE),
         InputSigScript::ordinary(),
         &Account::try_new(controller).unwrap(),
@@ -28,8 +28,7 @@ fn account_genesis(kit: &Kit<'_>, tag: u8, controller: Hash) -> Transaction {
 
 #[test]
 fn genesis_creates_one_verified_account() {
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x11);
+    let (account, controller) = open_account(0x11);
 
     // The account ID is the covenant ID consensus derived for the output.
     assert_eq!(account.coin.utxo.covenant_id, Some(account.id));
@@ -41,20 +40,19 @@ fn genesis_creates_one_verified_account() {
     account.check().unwrap();
 
     // The same funding with another outpoint is another account.
-    let other = kit.open_account(0x12, controller.id);
+    let other = fund_account(0x12, controller.id);
     assert_ne!(other.id, account.id);
     assert_eq!(other.state, account.state);
 }
 
 #[test]
 fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
-    let kit = kit();
-    let controller = OpenController::open(&kit, 0x11);
-    let opening = account_genesis(&kit, 0x11, controller.id);
+    let controller = OpenController::open(0x11);
+    let opening = account_genesis(0x11, controller.id);
     let account = Account::try_new(controller.id).unwrap().verify_genesis(&opening).unwrap();
 
     // The account names another controller than the verifier expects.
-    let other = OpenController::open(&kit, 0x12);
+    let other = OpenController::open(0x12);
     assert!(Account::try_new(other.id).unwrap().verify_genesis(&opening).is_err());
     // An account names an output. Zero is the covenant ID of every coin, and the library makes no
     // account that names it.
@@ -74,28 +72,26 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
     assert!(Account::try_new(controller.id).unwrap().verify_genesis(&richer).is_err());
 
     // A controller's genesis is no account.
-    let not_an_account = kit
-        .genesis(
-            &Coin::funding(0x14, 1, RESERVE + FEE),
-            InputSigScript::ordinary(),
-            controller.coin.utxo.script_public_key.clone(),
-            RESERVE,
-            &[],
-        )
-        .unwrap();
+    let not_an_account = genesis(
+        &Coin::funding(0x14, 1, RESERVE + FEE),
+        InputSigScript::ordinary(),
+        controller.coin.utxo.script_public_key.clone(),
+        RESERVE,
+        &[],
+    )
+    .unwrap();
     assert!(Account::try_new(controller.id).unwrap().verify_genesis(&not_an_account).is_err());
 
     // Ordinary change beside the account is fine.
     let change = [pay(KAS)];
-    let with_change = kit
-        .account_genesis(
-            &Coin::funding(0x15, 3, RESERVE + KAS + FEE),
-            InputSigScript::ordinary(),
-            &Account::try_new(controller.id).unwrap(),
-            RESERVE,
-            &change,
-        )
-        .unwrap();
+    let with_change = OpenController::account_genesis(
+        &Coin::funding(0x15, 3, RESERVE + KAS + FEE),
+        InputSigScript::ordinary(),
+        &Account::try_new(controller.id).unwrap(),
+        RESERVE,
+        &change,
+    )
+    .unwrap();
     let second = Account::try_new(controller.id).unwrap().verify_genesis(&with_change).unwrap();
     assert_ne!(second.id, account.id);
 }

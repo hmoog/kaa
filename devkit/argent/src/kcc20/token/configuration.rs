@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use crate::kcc20::token::{Entrypoints, Program};
 
-/// A token's KCC-20 configuration file, as far as the kit reads it.
+/// A token's KCC-20 configuration file, as far as the devkit reads it.
 #[derive(Deserialize)]
 pub(super) struct Configuration {
     /// Where the compiled program is.

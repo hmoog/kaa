@@ -7,8 +7,8 @@ use kaspa_consensus_core::{
 };
 
 use crate::{
-    Kit, Result,
-    kcc20::{Error, TokenCoin, TokenOutput, TokenState},
+    Result,
+    kcc20::{Error, Token, TokenCoin, TokenOutput, TokenState},
 };
 
 /// One KCC-20 transfer inside a transaction of the account: token outputs the account holds, all of
@@ -18,6 +18,8 @@ use crate::{
 /// assigns the roles: the token's rules run once, in the leader.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transfer {
+    /// The program of the token the transfer moves.
+    pub token: &'static Token,
     /// The token outputs of the account that the transfer spends, all of one token. The first
     /// leads.
     pub inputs: Vec<TokenCoin>,
@@ -28,12 +30,11 @@ pub struct Transfer {
 impl Transfer {
     /// The token outputs as a transaction creates them whose leader, the transfer's first input,
     /// stands at input `leader`: each bound to that input, in the transfer's order.
-    pub fn created(&self, kit: &Kit<'_>, leader: usize) -> Result<Vec<TransactionOutput>> {
-        let token = kit.token_of(self.leader()?)?;
+    pub fn created(&self, leader: usize) -> Result<Vec<TransactionOutput>> {
         let binding = Some(CovenantBinding::new(u16::try_from(leader)?, self.token_id()?));
         let mut created = Vec::with_capacity(self.outputs.len());
         for output in &self.outputs {
-            let script = token.script_public_key(kit, &output.state)?;
+            let script = self.token.script_public_key(&output.state)?;
             created.push(TransactionOutput::with_covenant(output.value, script, binding));
         }
         Ok(created)
@@ -46,11 +47,10 @@ impl Transfer {
     pub fn append<'a>(
         &self,
         mut context: TxContext<'a>,
-        kit: &Kit<'_>,
         account: Hash,
         coin: Option<usize>,
     ) -> Result<TxContext<'a>> {
-        let token = kit.token_of(self.leader()?)?;
+        let token = self.token;
         let leader = context.inputs.len();
         let mut next = Vec::with_capacity(self.outputs.len());
         for output in &self.outputs {
@@ -104,9 +104,9 @@ impl Transfer {
 
     /// Whether every input is a token output `account` holds and the token's own rules accept the
     /// outputs. `has_coin` says whether a coin at the account's address is among the inputs.
-    fn check_one(&self, kit: &Kit<'_>, account: Hash, has_coin: bool) -> Result<()> {
+    fn check_one(&self, account: Hash, has_coin: bool) -> Result<()> {
         let token_id = self.token_id()?;
-        let token = kit.token_of(self.leader()?)?;
+        let token = self.token;
         if self.inputs.len() > token.max_inputs
             || self.outputs.is_empty()
             || self.outputs.len() > token.max_outputs
@@ -121,8 +121,7 @@ impl Transfer {
         let mut spent = 0u64;
         for input in &self.inputs {
             if input.token_id()? != token_id
-                || input.coin.utxo.script_public_key
-                    != token.script_public_key(kit, &input.state)?
+                || input.coin.utxo.script_public_key != token.script_public_key(&input.state)?
             {
                 return Err(Error::ForeignInput(input.coin.outpoint).into());
             }
@@ -189,14 +188,9 @@ impl Transfer {
     /// Check every transfer of a transaction. Each token appears in at most one transfer: a token's
     /// rules run once per transaction. `has_coin` says whether a coin at the account's address is
     /// among the inputs.
-    pub fn check_all(
-        kit: &Kit<'_>,
-        account: Hash,
-        transfers: &[Transfer],
-        has_coin: bool,
-    ) -> Result<()> {
+    pub fn check_all(account: Hash, transfers: &[Transfer], has_coin: bool) -> Result<()> {
         for (index, transfer) in transfers.iter().enumerate() {
-            transfer.check_one(kit, account, has_coin)?;
+            transfer.check_one(account, has_coin)?;
             let token_id = transfer.token_id()?;
             for earlier in &transfers[..index] {
                 if earlier.token_id()? == token_id {

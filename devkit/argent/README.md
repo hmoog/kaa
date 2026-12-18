@@ -1,7 +1,7 @@
 # kaa-devkit-argent
 
-The kit a wallet and a controller's crate build transactions with, on
-the Argent runtime. The account itself, its script and its address, is
+What a wallet and a controller's crate build transactions with, on the
+Argent runtime. The account itself, its script and its address, is
 [kaa-core-account](../../core/account/README.md). This crate opens
 accounts and controllers and checks their openings, lays them into a
 transaction, checks that transaction before anything is signed, signs
@@ -20,7 +20,7 @@ account's scripts, which do not depend on Argent.
 
 ## Using it
 
-The kit does not talk to a node: callers supply outpoints and UTXO
+The devkit does not talk to a node: callers supply outpoints and UTXO
 entries they have verified on their network. A wallet keeps the account
 and its controller as `Spend::successors` returns them after each spend.
 Their outputs are P2SH, so the chain shows the state an output holds only
@@ -28,21 +28,20 @@ once it is spent.
 
 | Item | What it is |
 | --- | --- |
-| `Kit` | The Argent runtime's transaction builder over the apps of the controllers in use (their compiled Argent programs) and token programs, at least one. `Kit::new` and `Kit::holding` make one. It derives the signature script that spends an output of any of its apps (`signature_script`), and opens a new lineage under a script (`genesis`), an account's with `account_genesis`. `assemble` builds an Argent `TxContext` into a transaction and runs every input of it, and `assemble_relayable` checks the relay fee as well. |
-| `ArtifactExt` | What the kit asks of a compiled app: `entry_signature_script`, the signature script that spends an output of any of its contracts, which `Kit::signature_script` returns for the kit's own apps and a test uses to build what the runtime would refuse to. |
-| `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its compiled app, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). The compiled app is `ARTIFACT`, the artifact the Argent compiler writes for the controller's sources, which the crate ships: `app` gives it as an Argent `Artifact`, read once, which goes into a `Kit` beside the apps of the other controllers a transaction contains. Nothing is compiled when the library runs. A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the reference to its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_caller_ref`). |
-| `LiveExt` | What the kit adds to a `Live` of kaa-devkit-wallet that holds a controller's state, one output of that controller: `check` checks a live output, and `successor` gives it after a transaction that spent it. |
+| `ArtifactExt` | What the devkit asks of a compiled app: `entry_signature_script`, the signature script that spends an output of any of its contracts, which `Controller::signature_script` returns for a controller's own app and a test uses to build what the runtime would refuse to. |
+| `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its compiled app, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). The compiled app is `ARTIFACT`, the artifact the Argent compiler writes for the controller's sources, which the crate ships: `app` gives it as an Argent `Artifact`, read once. Nothing is compiled when the library runs. A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the reference to its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_caller_ref`). `account_genesis` opens an account that names a controller already open: the account belongs to no app, so its opening is built with the controller's. |
+| `LiveExt` | What the devkit adds to a `Live` of kaa-devkit-wallet that holds a controller's state, one output of that controller: `check` checks a live output, and `successor` gives it after a transaction that spent it. |
 | `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash (`message`), how it signs (`sign`), the arguments of its witness, and what it refuses beyond the spend's own checks. |
-| `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers. `Spend::new` starts one that keeps the account, and it signs when the context it was laid into is built. |
-| `TxContextExt` | What the kit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, `change` an output at that address with what the inputs hold beyond the outputs and the fee (none if nothing is left; refused if the inputs hold less), and `entries` gives the UTXO entries it spends, in input order. |
+| `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers. `Spend::new` starts one that keeps the account. `message` gives what its key signs for the transaction a context describes, and `assemble` and `assemble_relayable` build that transaction over the apps the spend runs, its sigscheme's and its tokens', and run every input. |
+| `TxContextExt` | What the devkit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, `change` an output at that address with what the inputs hold beyond the outputs and the fee (none if nothing is left; refused if the inputs hold less), and `entries` gives the UTXO entries it spends, in input order. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](docs/tokens.md)). |
-| `Error`, `Result` | Why the kit refuses, and the result of its fallible functions. What kaa-devkit-wallet refuses is `Error::Wallet`, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the kit carries it as `Error::Controller`, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
+| `Error`, `Result` | Why the devkit refuses, and the result of its fallible functions. What kaa-devkit-wallet refuses is `Error::Wallet`, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
 
 A wallet follows this flow:
 
 1. **Open.** The controller's crate opens the controller and verifies
    it (`Controller::genesis`, `Controller::verify_genesis`).
-   `Kit::account_genesis` opens the account that names it, and
+   `Controller::account_genesis` opens the account that names it, and
    `AccountExt::verify_genesis` of kaa-devkit-wallet checks the opening
    and gives the account ID.
 2. **Receive.** `P2sh::p2sh_address` of kaa-devkit-wallet, on the `Address`
@@ -60,7 +59,7 @@ A wallet follows this flow:
    the change (`TxContextExt::change`), a lock time, an ordinary coin
    that pays the fee. `Spend::message` checks the finished context and
    gives what the key signs, `TxContextExt::signature` puts the
-   signature in, and `Kit::assemble_relayable` builds the transaction
+   signature in, and `Spend::assemble_relayable` builds the transaction
    and runs it. `Spend::successors` gives the account and the sigscheme
    afterwards.
 4. **Change the controller.** `Spend::change_controller` makes the account
@@ -73,26 +72,25 @@ A wallet follows this flow:
 ```rust
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, Address};
-use kaa_devkit_argent::{Kit, Spend, TxContextExt};
+use kaa_devkit_argent::{Controller, Spend, TxContextExt};
 use kaa_devkit_wallet::{AccountExt, AddressExt, P2sh};
 
-let kit = Kit::new(&[&sigscheme_app])?;  // the compiled apps of the controllers in use
-let initial = Account::try_new(controller.id)?;  // `controller` is a `Live` sigscheme
+let initial = Account::try_new(controller.id)?;  // `controller` is a `Live<Mine>`, a sigscheme
 // `funding` is any output the wallet can unlock, and `signature_script` unlocks it.
-let opening = kit.account_genesis(&funding, signature_script, &initial, reserve, &[])?;
+let opening = Mine::account_genesis(&funding, signature_script, &initial, reserve, &[])?;
 let account = initial.verify_genesis(&opening)?;
 let address = Address::try_new(account.id)?.p2sh_address(Prefix::Mainnet);
 
 let spend = Spend::new(&account, &controller, next_state).coins(coins);
 let context = TxContext::new()
-    .spend(&kit, &spend)?  // the witness of the sigscheme stays open
+    .spend(&spend)?  // the witness of the sigscheme stays open
     .output(payee, None, amount)
     .change(account.id, fee)?;
 // Every check of the transaction, then what the key signs for it.
-let message = spend.message(&kit, &context)?;
+let message = spend.message(&context)?;
 let signature = sign(&message);  // with the sigscheme's key, wherever it is
 // Runs every input, checks the relay fee.
-let tx = kit.assemble_relayable(&context.signature(&spend, &signature)?)?;
+let tx = spend.assemble_relayable(&context.signature(&spend, &signature)?)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 
@@ -124,14 +122,15 @@ context whose witness is still open is not assembled.
 
 ### The run in the script engine
 
-`Kit::assemble` builds a context and runs every input of the finished
+`Spend::assemble` builds a context and runs every input of the finished
 transaction in Rusty Kaspa's script engine, under the budget the
-transaction commits. `Kit::assemble_relayable` checks as well that the
+transaction commits. `Spend::assemble_relayable` checks as well that the
 fee reaches the default relay floor (`TransactionExt::check_relay` of
 kaa-devkit-wallet). A wallet whose sigscheme signs once, as the
 one-time-signature sigscheme's does, relies on it: it releases a
-signature only for a transaction that passed. This is local execution with covenant rules on. It is not
-acceptance by a node: mempool policy and relay are not exercised.
+signature only for a transaction that passed. This is local execution
+with covenant rules on. It is not acceptance by a node: mempool policy
+and relay are not exercised.
 
 ## Limits
 
@@ -149,7 +148,7 @@ acceptance by a node: mempool policy and relay are not exercised.
 
 | Path | What it holds |
 | --- | --- |
-| [`src/kit.rs`](src/kit.rs) | `Kit`. |
+| [`src/builder.rs`](src/builder.rs), [`src/apps.rs`](src/apps.rs) | The Argent runtime's builder over the apps a transaction runs, and each controller's app, read once. Private. |
 | [`src/artifact_ext.rs`](src/artifact_ext.rs) | `ArtifactExt`. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
 | [`src/live_ext.rs`](src/live_ext.rs) | `LiveExt`. |

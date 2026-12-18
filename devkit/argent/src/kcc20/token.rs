@@ -1,4 +1,4 @@
-//! A KCC-20 token program the kit knows.
+//! A KCC-20 token program.
 
 use std::path::Path;
 
@@ -6,7 +6,7 @@ use argent_runtime::{Artifact, artifact_app_alias};
 use kaspa_consensus_core::tx::ScriptPublicKey;
 
 use crate::{
-    Kit, Result,
+    Result, builder,
     kcc20::{Error, TokenState},
 };
 
@@ -21,6 +21,7 @@ use program::Program;
 use published::Published;
 
 /// A token program: the artifact a KCC-20 token publishes and the configuration that goes with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Token {
     /// The compiled token program.
     pub artifact: Artifact,
@@ -77,8 +78,9 @@ impl Token {
     }
 
     /// The script public key of a token output holding `state`.
-    pub fn script_public_key(&self, kit: &Kit<'_>, state: &TokenState) -> Result<ScriptPublicKey> {
-        Ok(kit.script_public_key_for_actor(self.actor.as_str(), state.values()?)?)
+    pub fn script_public_key(&self, state: &TokenState) -> Result<ScriptPublicKey> {
+        let builder = builder::over(&self.artifact, [])?;
+        Ok(builder.script_public_key_for_actor(self.actor.as_str(), state.values()?)?)
     }
 
     /// The token of `config` whose program is `artifact`.

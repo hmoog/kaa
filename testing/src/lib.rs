@@ -8,9 +8,12 @@
 //!   [`GENERATOR_SECRET`], [`ALICE`], [`BOB`] and [`THIEF`]: their secret keys.
 //! - [`ScriptPublicKeyTestExt`], [`CoinTestExt`] and [`InputSigScriptTestExt`]: the public test
 //!   keys, ordinary coins and their witness. [`pay()`] is an ordinary payment.
-//! - [`KitTestExt`]: openings of controllers and accounts, deposits to an account's address, and
-//!   change back to it. [`LiveTestExt`] is what comes back for a controller and whether an account
-//!   names it, and [`ControllerTestExt`] the length of a controller's script.
+//! - [`fund()`] and [`fund_account`]: a controller and an account funded for a test. [`deposit()`],
+//!   [`deposit_tx`] and [`change_at`] are deposits to an account's address and change back to it.
+//!   [`build()`] and [`build_unsigned`] build a transaction laid out by hand, [`genesis()`] funds
+//!   one output under any script, and [`script_of`] is the script of an actor of a given app.
+//!   [`LiveTestExt`] is what comes back for a controller and whether an account names it, and
+//!   [`ControllerTestExt`] the length of a controller's script.
 //! - [`TokenTestExt`], [`TokenStateTestExt`], [`TokenOutputTestExt`], [`TokenCoinTestExt`],
 //!   [`MutableTransactionTestExt`] and [`Minter`]: the KCC-20 reference token, compiled from its
 //!   source, and what a test does with it. [`key_transfer()`] and [`key_transfer_with`] move it for
@@ -32,15 +35,16 @@
 
 mod amounts;
 mod assert_refused;
+mod build;
 mod caller_refs;
 mod coin_test_ext;
 mod contracts;
 mod controller_test_ext;
+mod funding;
 mod generated;
 mod input;
 mod input_sig_script_test_ext;
 mod key_transfer;
-mod kit_test_ext;
 mod layout;
 mod live_test_ext;
 mod measurement;
@@ -62,15 +66,16 @@ mod transaction_test_ext;
 mod transfers;
 
 pub use amounts::{FEE, KAS, RESERVE, TOKEN_FEE};
+pub use build::{build, build_unsigned, genesis, script_of};
 pub use caller_refs::{CHANGED, ONLY_SPENT, caller_at};
 pub use coin_test_ext::CoinTestExt;
 pub use contracts::Contracts;
 pub use controller_test_ext::ControllerTestExt;
+pub use funding::{change_at, deposit, deposit_tx, fund, fund_account};
 pub use generated::assert_generated_current;
 pub use input::{Input, raw, raw_with};
 pub use input_sig_script_test_ext::InputSigScriptTestExt;
 pub use key_transfer::{key_transfer, key_transfer_with};
-pub use kit_test_ext::KitTestExt;
 pub use layout::Layout;
 pub use live_test_ext::LiveTestExt;
 pub use measurement::Measurement;

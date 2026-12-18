@@ -5,7 +5,7 @@ use crate::Journal;
 /// Why this crate refuses a journal, or to sign with one.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// What the kit refuses.
+    /// What the devkit refuses.
     #[error(transparent)]
     Devkit(kaa_devkit_argent::Error),
 
@@ -104,7 +104,7 @@ pub enum Error {
     NotNextKey,
 }
 
-/// What the kit refuses, and what this crate refused inside it as itself.
+/// What the devkit refuses, and what this crate refused inside it as itself.
 impl From<kaa_devkit_argent::Error> for Error {
     fn from(error: kaa_devkit_argent::Error) -> Self {
         match error {
@@ -124,8 +124,8 @@ impl From<kaa_devkit_wallet::Error> for Error {
     }
 }
 
-/// A refusal of this crate is one of a controller's own library, and what the kit refused inside it
-/// stays the kit's.
+/// A refusal of this crate is one of a controller's own library, and what the devkit refused inside
+/// it stays the devkit's.
 impl From<Error> for kaa_devkit_argent::Error {
     fn from(error: Error) -> Self {
         match error {

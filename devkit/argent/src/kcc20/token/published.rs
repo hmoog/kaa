@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use silverscript_abi::SilAbiArtifact;
 
-/// A published program artifact, as far as the kit reads it: the app's name and its Silverscript
+/// A published program artifact, as far as the devkit reads it: the app's name and its Silverscript
 /// part, which holds the scripts.
 #[derive(Deserialize)]
 pub(super) struct Published {

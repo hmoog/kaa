@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, EntryCall, args, state};
 use kaa_core_account::CallerRef;
-use kaa_devkit_argent::{ArtifactExt, Controller, Kit, Result, SigScheme, Spend};
+use kaa_devkit_argent::{ArtifactExt, Controller, Result, SigScheme, Spend};
 use kaa_devkit_wallet::{Live, Word};
 
-use crate::KitTestExt;
+use crate::fund;
 
 /// What an open controller holds, of the script in `contracts/open.ag`: a word that tells one open
 /// controller from another. Its script checks nothing, so as a sigscheme it signs nothing.
@@ -19,15 +19,15 @@ pub struct OpenController {
 
 impl OpenController {
     /// Fund an open controller that holds `tag` in every byte and return it verified.
-    pub fn open(kit: &Kit<'_>, tag: u8) -> Live<Self> {
-        kit.open(tag, 1, Self { tag: [tag; 32] })
+    pub fn open(tag: u8) -> Live<Self> {
+        fund(tag, 1, Self { tag: [tag; 32] })
     }
 
     /// Another open controller that holds the same word and the same value as `controller`, funded
     /// by another coin. It is another lineage: nothing but its covenant ID tells it from
     /// `controller`.
-    pub fn twin(kit: &Kit<'_>, controller: &Live<Self>) -> Live<Self> {
-        let twin = kit.open(controller.state.tag[0], 6, controller.state);
+    pub fn twin(controller: &Live<Self>) -> Live<Self> {
+        let twin = fund(controller.state.tag[0], 6, controller.state);
         assert_eq!(twin.coin.utxo.script_public_key, controller.coin.utxo.script_public_key);
         assert_ne!(twin.id, controller.id);
         twin

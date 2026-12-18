@@ -121,10 +121,10 @@ recovery policy to that spend as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
-| `RecoveryPolicy`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `RecoveryPolicy` is a `Controller` of kaa-devkit-argent: `RecoveryPolicy::genesis` builds its opening, and `RecoveryPolicy::verify_genesis` checks one and gives its output, a `Live<RecoveryPolicy>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `RecoveryPolicy::app` is the compiled script the crate ships: the app a kit is built over, with the apps of the controllers in the slots. `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
+| `RecoveryPolicy`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `RecoveryPolicy` is a `Controller` of kaa-devkit-argent: `RecoveryPolicy::genesis` builds its opening, and `RecoveryPolicy::verify_genesis` checks one and gives its output, a `Live<RecoveryPolicy>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `RecoveryPolicy::app` is the compiled script the crate ships: the app its transactions are built with. `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
 | `RecoveryPolicyExt::on_spend_path` | A live recovery policy on its spend path: for a payment by its spend controller. |
 | `RecoveryPolicyExt::on_recovery_path` | A live recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
-| `Error` | Why the library refuses the names a policy holds, or its recovery path. The kit carries it as `Error::Controller` of kaa-devkit-argent, whose `controller_ref` gives it back. |
+| `Error` | Why the library refuses the names a policy holds, or its recovery path. The devkit carries it as `Error::Controller` of kaa-devkit-argent, whose `controller_ref` gives it back. |
 
 1. **Open.** Open the controllers it names first, since it holds their
    IDs. Then open the recovery policy and verify the opening. An account
@@ -150,10 +150,9 @@ recovery policy to that spend as a `Policy`.
 ```rust
 // level1, level2: two levels of a chain, each a Live<RecoveryPolicy>; the account names level 1
 // next: the RecoveryPolicy level 1 holds after the repair
-let kit = Kit::new(&[RecoveryPolicy::app()?, Ots::app()?])?;
-let payment = vec![level1.on_spend_path(&kit)?];
-let fallback = vec![level1.on_recovery_path(&kit, &level1.state)?, level2.on_spend_path(&kit)?];
-let repair = vec![level1.on_recovery_path(&kit, &next)?, level2.on_recovery_path(&kit, &level2.state)?];
+let payment = vec![level1.on_spend_path()?];
+let fallback = vec![level1.on_recovery_path(&level1.state)?, level2.on_spend_path()?];
+let repair = vec![level1.on_recovery_path(&next)?, level2.on_recovery_path(&level2.state)?];
 
 // sigscheme, wallet: level 1's spend controller and its journal, as in kaa-examples-sigscheme-ots-wallet
 let spend = Spend::new(&account, &sigscheme, wallet.next(&sigscheme.state)?).path(payment).coins(coins);

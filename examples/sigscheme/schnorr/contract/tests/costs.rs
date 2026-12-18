@@ -52,31 +52,35 @@ fn thousands(number: u64) -> String {
 
 #[test]
 fn what_the_reference_payment_costs() {
-    let kit = kit();
     let owner = key(0x61);
     let state = Schnorr { key: public(0x61) };
 
     // The two openings, measured as the benchmark measures them.
     let controller_coin = Coin::funding(0x61, 1, RESERVE_20 + FEE);
     let controller_tx =
-        state.genesis(&kit, &controller_coin, InputSigScript::ordinary(), RESERVE_20, &[]).unwrap();
-    let controller = state.verify_genesis(&kit, &controller_tx).unwrap();
+        state.genesis(&controller_coin, InputSigScript::ordinary(), RESERVE_20, &[]).unwrap();
+    let controller = state.verify_genesis(&controller_tx).unwrap();
     let opening =
         Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = Coin::funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = Account::try_new(controller.id).unwrap();
-    let account_tx = kit
-        .account_genesis(&account_coin, InputSigScript::ordinary(), &account_state, RESERVE_20, &[])
-        .unwrap();
+    let account_tx = Schnorr::account_genesis(
+        &account_coin,
+        InputSigScript::ordinary(),
+        &account_state,
+        RESERVE_20,
+        &[],
+    )
+    .unwrap();
     let account = account_state.verify_genesis(&account_tx).unwrap();
-    let coin = kit.deposit(account.id, 0x62, COIN_100);
+    let coin = deposit(account.id, 0x62, COIN_100);
 
     let plan = Plan::new(Spend::new(&account, &controller, state)).coins(vec![coin]).outputs(vec![
         TransactionOutput::new(60 * KAS, ScriptPublicKey::ordinary()),
-        kit.change(account.id, COIN_100 - 60 * KAS - FEE),
+        change_at(account.id, COIN_100 - 60 * KAS - FEE),
     ]);
-    let signature = plan.sign(&kit, &owner).unwrap();
-    let mut tx = plan.assemble_relayable(&kit, &signature).unwrap();
+    let signature = plan.sign(&owner).unwrap();
+    let mut tx = plan.assemble_relayable(&signature).unwrap();
     // `assemble_relayable` committed the storage mass already. Committing it again changes nothing.
     let committed = tx.storage_mass();
     tx.commit_storage_mass(&plan.entries()).unwrap();

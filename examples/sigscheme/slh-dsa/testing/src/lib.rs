@@ -13,7 +13,7 @@
 
 use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, CallerRef};
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend};
+use kaa_devkit_argent::{Controller, SigScheme, Spend};
 use kaa_devkit_wallet::{Coin, Live, TransactionExt, Word};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -37,11 +37,6 @@ pub fn scripts() -> &'static Artifact {
     SlhDsa::app().unwrap()
 }
 
-/// A kit over the sigscheme's app alone.
-pub fn kit() -> Kit<'static> {
-    Kit::new(&[scripts()]).unwrap()
-}
-
 /// The test key of `seed`: the key FIPS 205 derives from a secret seed, a seed for randomness and a
 /// public seed that are 16 bytes `seed` each. Public.
 pub fn key(seed: u8) -> SigningKey<Sha2_128s> {
@@ -58,8 +53,8 @@ pub fn public(seed: u8) -> Word {
 // ---------------------------------------------------------------------------
 
 /// Fund an SLH-DSA sigscheme holding `key` and return it verified.
-pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Live<SlhDsa> {
-    kit.open(tag, 1, SlhDsa { key })
+pub fn open_controller(tag: u8, key: Word) -> Live<SlhDsa> {
+    fund(tag, 1, SlhDsa { key })
 }
 
 // ---------------------------------------------------------------------------
@@ -69,8 +64,6 @@ pub fn open_controller(kit: &Kit<'_>, tag: u8, key: Word) -> Live<SlhDsa> {
 /// An account that names an SLH-DSA sigscheme directly. The controller holds the public key of
 /// `owner`. The account holds one coin of [`DEPOSIT`].
 pub struct Scene {
-    /// A kit over the sigscheme's app alone.
-    pub kit: Kit<'static>,
     /// The key the controller holds the public key of.
     pub owner: SigningKey<Sha2_128s>,
     /// The sigscheme the account names.
@@ -84,12 +77,11 @@ pub struct Scene {
 /// The scene. `tag` picks the funding coins and the owner's key, so two scenes of two tags share
 /// nothing.
 pub fn scene(tag: u8) -> Scene {
-    let kit = kit();
     let owner = key(tag);
-    let controller = open_controller(&kit, tag, SlhDsa::of_key(&owner).key);
-    let account = kit.open_account(tag, controller.id);
-    let coin = kit.deposit(account.id, tag, DEPOSIT);
-    Scene { kit, owner, controller, account, coin }
+    let controller = open_controller(tag, SlhDsa::of_key(&owner).key);
+    let account = fund_account(tag, controller.id);
+    let coin = deposit(account.id, tag, DEPOSIT);
+    Scene { owner, controller, account, coin }
 }
 
 impl Scene {
@@ -103,14 +95,14 @@ impl Scene {
     /// The payment most tests start from: 6 KAS to whoever built it and the rest, less the fee,
     /// back at the account's address. The key stays.
     pub fn payment(&self) -> Plan {
-        let change = self.kit.change(self.account.id, DEPOSIT - 6 * KAS - FEE);
+        let change = change_at(self.account.id, DEPOSIT - 6 * KAS - FEE);
         self.plan(self.controller.state.key, vec![pay(6 * KAS), change])
     }
 
     /// `plan` signed by the owner and assembled by the library, with the spent entries. The library
     /// runs every input when it assembles, so this is for a transaction that passes.
     pub fn signed(&self, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
-        let tx = plan.assemble_with(&self.kit, |m| SlhDsa::sign(&self.owner, m)).unwrap();
+        let tx = plan.assemble_with(|m| SlhDsa::sign(&self.owner, m)).unwrap();
         (tx, plan.entries())
     }
 }
@@ -122,14 +114,13 @@ impl Scene {
 /// The signature script that spends a controller holding `state` with `signature`, beside the
 /// caller that `caller_ref` names, and leaves it holding `next_key`.
 pub fn signature_script(
-    kit: &Kit<'_>,
     state: &SlhDsa,
     caller_ref: &CallerRef,
     signature: &Signature,
     next_key: Word,
 ) -> Vec<u8> {
     let args = [ArtifactValue::Bytes(signature.to_vec()), ArtifactValue::Bytes(next_key.to_vec())];
-    state.signature_script(kit, "authorize", caller_ref, &args).unwrap()
+    state.signature_script("authorize", caller_ref, &args).unwrap()
 }
 
 /// Sign exactly `tx` at input `index` with `key`, as the controller `controller` that leaves
@@ -137,7 +128,6 @@ pub fn signature_script(
 /// can do this for any transaction. A test uses it to sign what the library would not assemble, or
 /// to sign as a stranger.
 pub fn sign_exactly(
-    kit: &Kit<'_>,
     tx: &mut Transaction,
     entries: &[UtxoEntry],
     index: usize,
@@ -146,7 +136,7 @@ pub fn sign_exactly(
     next_key: Word,
 ) {
     let signature = sign(key, &tx.signing_hash(entries, index).unwrap());
-    put_signature(kit, tx, index, controller, &signature, next_key);
+    put_signature(tx, index, controller, &signature, next_key);
 }
 
 /// Write the witness of `controller` at input `index` with `signature`, whatever it was made for
@@ -156,7 +146,6 @@ pub fn sign_exactly(
 /// witness with a stand-in and puts the push of `signature` where the stand-in's stands
 /// ([`replace_push`]).
 pub fn put_signature(
-    kit: &Kit<'_>,
     tx: &mut Transaction,
     index: usize,
     controller: &Live<SlhDsa>,
@@ -165,10 +154,10 @@ pub fn put_signature(
 ) {
     let state = &controller.state;
     tx.inputs[index].signature_script = match <&Signature>::try_from(signature) {
-        Ok(signature) => signature_script(kit, state, &ONLY_SPENT, signature, next_key),
+        Ok(signature) => signature_script(state, &ONLY_SPENT, signature, next_key),
         Err(_) => {
             let stand_in = [0x5a; SlhDsa::SIGNATURE_LEN];
-            let encoded = signature_script(kit, state, &ONLY_SPENT, &stand_in, next_key);
+            let encoded = signature_script(state, &ONLY_SPENT, &stand_in, next_key);
             replace_push(&encoded, &stand_in, signature)
         }
     };
