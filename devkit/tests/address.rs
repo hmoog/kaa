@@ -97,14 +97,14 @@ fn the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own()
 
     // The right script on a coin that carries a covenant ID. Anybody can fund one: here the address
     // script is the first output of a lineage of its own.
-    let funded = genesis(
-        &Coin::funding(0x66, 1, 5 * KAS + FEE),
-        InputSigScript::ordinary(),
-        Address::try_new(account.id).unwrap().script_public_key(),
-        5 * KAS,
-        &[],
-    )
-    .unwrap();
+    let funded = Coin::funding(0x66, 1, 5 * KAS + FEE)
+        .genesis(
+            InputSigScript::ordinary(),
+            Address::try_new(account.id).unwrap().script_public_key(),
+            5 * KAS,
+            &[],
+        )
+        .unwrap();
     let bound = Coin::from_output(&funded, 0).unwrap();
     assert_eq!(bound.utxo.script_public_key, coin.utxo.script_public_key);
     assert!(bound.utxo.covenant_id.is_some());

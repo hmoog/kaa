@@ -52,10 +52,9 @@ fn the_controller_is_opened_as_one_output_that_holds_its_key() {
     assert!(state.verify_genesis(&doubled).is_err());
 
     // The account's opening is no opening of a controller.
-    let account = Schnorr::account_genesis(
+    let account = Account::try_new(controller.id).unwrap().genesis(
         &funding,
         InputSigScript::ordinary(),
-        &Account::try_new(controller.id).unwrap(),
         RESERVE,
         &[],
     );

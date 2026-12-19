@@ -1,9 +1,13 @@
 //! What a wallet asks of an account's script.
 
+use argent_runtime::InputSigScript;
 use kaa_core_account::Account;
-use kaspa_consensus_core::{Hash, tx::Transaction};
+use kaspa_consensus_core::{
+    Hash,
+    tx::{Transaction, TransactionOutput},
+};
 
-use crate::{Error, Live, P2sh, Result, TransactionExt};
+use crate::{Coin, Error, Live, P2sh, Result, TransactionExt};
 
 /// What a wallet asks of an [`Account`].
 pub trait AccountExt: Sized {
@@ -13,6 +17,17 @@ pub trait AccountExt: Sized {
     /// Whether the account names a controller, refused for zero: an account that names zero, as
     /// [`Account::default`] does, is frozen.
     fn check_names_a_controller(&self) -> Result<()>;
+
+    /// Fund this account, which names a controller already open, with `value` sompi out of
+    /// `funding`: its opening, [`Coin::genesis`] under the account's script. Refused for an account
+    /// that names zero.
+    fn genesis(
+        &self,
+        funding: &Coin,
+        signature_script: InputSigScript<'_>,
+        value: u64,
+        change: &[TransactionOutput],
+    ) -> Result<Transaction>;
 
     /// The account that the funding transaction `tx` opens holding this script, with its account
     /// ID: the lineage starts with one output, and that output holds this script. Refused for an
@@ -36,6 +51,17 @@ impl AccountExt for Account {
             return Err(Error::ZeroController);
         }
         Ok(())
+    }
+
+    fn genesis(
+        &self,
+        funding: &Coin,
+        signature_script: InputSigScript<'_>,
+        value: u64,
+        change: &[TransactionOutput],
+    ) -> Result<Transaction> {
+        self.check_names_a_controller()?;
+        funding.genesis(signature_script, self.script_public_key(), value, change)
     }
 
     fn verify_genesis(&self, tx: &Transaction) -> Result<Live<Account>> {

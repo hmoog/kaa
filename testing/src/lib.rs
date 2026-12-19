@@ -10,10 +10,9 @@
 //!   keys, ordinary coins and their witness. [`pay()`] is an ordinary payment.
 //! - [`fund()`] and [`fund_account`]: a controller and an account funded for a test. [`deposit()`],
 //!   [`deposit_tx`] and [`change_at`] are deposits to an account's address and change back to it.
-//!   [`build()`] builds a transaction laid out by hand, [`genesis()`] funds one output under any
-//!   script, and [`script_of`] is the script of an actor of a given app. [`LiveTestExt`] is what
-//!   comes back for a controller and whether an account names it, and [`ControllerTestExt`] the
-//!   length of a controller's script.
+//!   [`build()`] builds a transaction laid out by hand, and [`script_of`] is the script of an actor
+//!   of a given app. [`LiveTestExt`] is what comes back for a controller and whether an account
+//!   names it, and [`ControllerTestExt`] the length of a controller's script.
 //! - [`TokenTestExt`], [`TokenStateTestExt`], [`TokenOutputTestExt`], [`TokenCoinTestExt`],
 //!   [`MutableTransactionTestExt`] and [`Minter`]: the KCC-20 reference token, compiled from its
 //!   source, and what a test does with it. [`key_transfer()`] and [`key_transfer_with`] move it for
@@ -66,7 +65,7 @@ mod transaction_test_ext;
 mod transfers;
 
 pub use amounts::{FEE, KAS, RESERVE, TOKEN_FEE};
-pub use build::{build, genesis, script_of};
+pub use build::{build, script_of};
 pub use caller_refs::{CHANGED, ONLY_SPENT, caller_at};
 pub use coin_test_ext::CoinTestExt;
 pub use contracts::Contracts;

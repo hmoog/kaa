@@ -1,10 +1,14 @@
 //! An outpoint and the UTXO entry stored there.
 
+use argent_runtime::{BuilderError, InputSigScript, execute_transaction_with_covenants};
 use kaspa_consensus_core::{
     Hash,
+    constants::TX_VERSION_TOCCATA,
+    hashing::covenant_id::covenant_id,
+    subnets::SUBNETWORK_ID_NATIVE,
     tx::{
-        CovenantBinding, ScriptPublicKey, Transaction, TransactionOutpoint, TransactionOutput,
-        UtxoEntry,
+        CovenantBinding, MutableTransaction, ScriptPublicKey, Transaction, TransactionInput,
+        TransactionOutpoint, TransactionOutput, UtxoEntry,
     },
 };
 
@@ -33,6 +37,55 @@ impl Coin {
                 output.covenant.map(|binding| binding.covenant_id),
             ),
         })
+    }
+
+    /// Spend this coin to fund one new output of `value` sompi under `script_public_key`, whatever
+    /// script it is: the first output of a lineage of its own, under the covenant ID consensus
+    /// derives for it. The coin is input 0, spent by `signature_script`, and the new output is
+    /// output 0. `change` outputs, which belong to no covenant, follow it. The transaction is run
+    /// in the script engine, and its compute budget and storage mass are committed.
+    pub fn genesis(
+        &self,
+        signature_script: InputSigScript<'_>,
+        script_public_key: ScriptPublicKey,
+        value: u64,
+        change: &[TransactionOutput],
+    ) -> Result<Transaction> {
+        let opened = TransactionOutput::new(value, script_public_key);
+        let id = covenant_id(self.outpoint, std::iter::once((0, &opened)));
+        let mut outputs =
+            vec![TransactionOutput { covenant: Some(CovenantBinding::new(0, id)), ..opened }];
+        for output in change {
+            if output.covenant.is_some() {
+                return Err(Error::BoundChange);
+            }
+            outputs.push(output.clone());
+        }
+        let input = TransactionInput::new_with_compute_budget(self.outpoint, vec![], 0, 0);
+        let entries = vec![self.utxo.clone()];
+        let unsigned = MutableTransaction::with_entries(
+            Transaction::new(
+                TX_VERSION_TOCCATA,
+                vec![input],
+                outputs,
+                0,
+                SUBNETWORK_ID_NATIVE,
+                0,
+                vec![],
+            ),
+            entries.clone(),
+        );
+        let witness = match signature_script {
+            InputSigScript::Static(script) => script,
+            InputSigScript::WithTransaction(build) => build(&unsigned, 0).map_err(|source| {
+                BuilderError::InputSigScriptCallback { input_index: 0, source }
+            })?,
+        };
+        let mut tx = unsigned.tx;
+        tx.inputs[0].signature_script = witness;
+        execute_transaction_with_covenants(&mut tx, entries.clone())?;
+        tx.commit_storage_mass(&entries)?;
+        Ok(tx)
     }
 
     /// The coin's successor in `tx`, which spends it as the covenant `id`: the one output that

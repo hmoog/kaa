@@ -9,20 +9,16 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{AccountExt, AddressExt, Coin, Controller};
+use kaa_devkit::{AccountExt, AddressExt, Coin};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{Hash, tx::Transaction};
 
 /// The funding transaction of an account that names `controller`.
 fn account_genesis(tag: u8, controller: Hash) -> Transaction {
-    OpenController::account_genesis(
-        &Coin::funding(tag, 3, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        &Account::try_new(controller).unwrap(),
-        RESERVE,
-        &[],
-    )
-    .unwrap()
+    Account::try_new(controller)
+        .unwrap()
+        .genesis(&Coin::funding(tag, 3, RESERVE + FEE), InputSigScript::ordinary(), RESERVE, &[])
+        .unwrap()
 }
 
 #[test]
@@ -71,26 +67,27 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
     assert!(Account::try_new(controller.id).unwrap().verify_genesis(&richer).is_err());
 
     // A controller's genesis is no account.
-    let not_an_account = genesis(
-        &Coin::funding(0x14, 1, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        controller.coin.utxo.script_public_key.clone(),
-        RESERVE,
-        &[],
-    )
-    .unwrap();
+    let not_an_account = Coin::funding(0x14, 1, RESERVE + FEE)
+        .genesis(
+            InputSigScript::ordinary(),
+            controller.coin.utxo.script_public_key.clone(),
+            RESERVE,
+            &[],
+        )
+        .unwrap();
     assert!(Account::try_new(controller.id).unwrap().verify_genesis(&not_an_account).is_err());
 
     // Ordinary change beside the account is fine.
     let change = [pay(KAS)];
-    let with_change = OpenController::account_genesis(
-        &Coin::funding(0x15, 3, RESERVE + KAS + FEE),
-        InputSigScript::ordinary(),
-        &Account::try_new(controller.id).unwrap(),
-        RESERVE,
-        &change,
-    )
-    .unwrap();
+    let with_change = Account::try_new(controller.id)
+        .unwrap()
+        .genesis(
+            &Coin::funding(0x15, 3, RESERVE + KAS + FEE),
+            InputSigScript::ordinary(),
+            RESERVE,
+            &change,
+        )
+        .unwrap();
     let second = Account::try_new(controller.id).unwrap().verify_genesis(&with_change).unwrap();
     assert_ne!(second.id, account.id);
 }

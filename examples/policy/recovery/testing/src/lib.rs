@@ -69,14 +69,9 @@ pub fn open_policy_unchecked(
     tag: u8,
     state: RecoveryPolicy,
 ) -> (Transaction, Live<RecoveryPolicy>) {
-    let opening = genesis(
-        &Coin::funding(tag, 2, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        state.script_public_key().unwrap(),
-        RESERVE,
-        &[],
-    )
-    .unwrap();
+    let opening = Coin::funding(tag, 2, RESERVE + FEE)
+        .genesis(InputSigScript::ordinary(), state.script_public_key().unwrap(), RESERVE, &[])
+        .unwrap();
     let (id, coin) = opening.verify_singleton_genesis(&state.script_public_key().unwrap()).unwrap();
     (opening, Live { id, coin, state })
 }

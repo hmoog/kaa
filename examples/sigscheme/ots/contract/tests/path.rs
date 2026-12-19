@@ -60,14 +60,9 @@ impl Pass {
     /// Fund a fixture output that names `named` and return it verified.
     fn open(tag: u8, named: Hash) -> Self {
         let script = script_of(pass_policy(), PASS, Self::state(named));
-        let tx = genesis(
-            &Coin::funding(tag, 5, RESERVE + FEE),
-            InputSigScript::ordinary(),
-            script.clone(),
-            RESERVE,
-            &[],
-        )
-        .unwrap();
+        let tx = Coin::funding(tag, 5, RESERVE + FEE)
+            .genesis(InputSigScript::ordinary(), script.clone(), RESERVE, &[])
+            .unwrap();
         let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
         Self { id, coin, named }
     }

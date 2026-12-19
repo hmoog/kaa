@@ -193,10 +193,9 @@ fn main() -> Result<()> {
 
     step(4, "Open the account that names the sigscheme, and verify it");
     let state = Account::try_new(sigscheme.id)?;
-    let opening = Ots::account_genesis(
+    let opening = state.genesis(
         &Coin::ordinary(0x61, RESERVE + FEE),
         InputSigScript::ordinary(),
-        &state,
         RESERVE,
         &[],
     )?;

@@ -159,7 +159,7 @@ No independent review of the listings has been done.
 
 A wallet opens an account from funds it already holds. The controller
 is opened first, because the account needs its covenant ID. Then one
-funding transaction (`Controller::account_genesis` of
+funding transaction (`AccountExt::genesis` of
 [kaa-devkit](../../devkit/README.md)) spends any output the
 wallet can unlock and creates the account, and change if any. The account is
 one output holding the account script with that ID, bound to a new

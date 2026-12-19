@@ -85,7 +85,7 @@ A wallet follows this flow:
 1. **Open.** `Journal::create` makes a journal, and `Journal::head` is
    the first public key of its key chain. `Ots::genesis` opens a
    sigscheme holding that public key, and `Ots::verify_genesis` checks
-   the opening. `Controller::account_genesis` opens the account that
+   the opening. `AccountExt::genesis` opens the account that
    names the sigscheme, and `AccountExt::verify_genesis` checks it. The
    address follows from the account ID.
 2. **Pay.** `Journal::next` gives what the sigscheme holds after the

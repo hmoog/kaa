@@ -63,14 +63,8 @@ fn what_the_reference_payment_costs() {
         Measurement::take(&controller_tx, std::slice::from_ref(&controller_coin.utxo)).unwrap();
     let account_coin = Coin::funding(0x61, 3, RESERVE_20 + FEE);
     let account_state = Account::try_new(controller.id).unwrap();
-    let account_tx = SlhDsa::account_genesis(
-        &account_coin,
-        InputSigScript::ordinary(),
-        &account_state,
-        RESERVE_20,
-        &[],
-    )
-    .unwrap();
+    let account_tx =
+        account_state.genesis(&account_coin, InputSigScript::ordinary(), RESERVE_20, &[]).unwrap();
     let account = account_state.verify_genesis(&account_tx).unwrap();
     let coin = deposit(account.id, 0x62, COIN_100);
 
