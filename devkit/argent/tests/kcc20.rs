@@ -26,6 +26,8 @@
 //! the controller's to settle: kaa-core-account's `docs/controllers.md` says what a controller owes
 //! the framework.
 
+use std::sync::Arc;
+
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep, Address, RedeemScript};
 use kaa_devkit_argent::{
@@ -910,7 +912,7 @@ fn the_token_keeps_its_own_rules() {
     let directory = tempfile::tempdir().unwrap();
     let mut lenient = Token::rebuild(directory.path());
     lenient.max_outputs = 4;
-    let lenient: &'static Token = Box::leak(Box::new(lenient));
+    let lenient = Arc::new(lenient);
     let four = Transfer { token: lenient, ..four };
     Transfer::check_all(id, std::slice::from_ref(&four), true).unwrap();
     assert_eq!(refused_input(scene.laid_out(&four)), TOKEN);

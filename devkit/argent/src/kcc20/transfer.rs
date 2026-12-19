@@ -1,5 +1,7 @@
 //! The tokens one spend moves.
 
+use std::sync::Arc;
+
 use argent_runtime::{EntryCall, TxContext, args};
 use kaspa_consensus_core::{
     Hash,
@@ -18,8 +20,8 @@ use crate::{
 /// assigns the roles: the token's rules run once, in the leader.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transfer {
-    /// The program of the token the transfer moves.
-    pub token: &'static Token,
+    /// The program of the token the transfer moves, shared with whoever else holds it.
+    pub token: Arc<Token>,
     /// The token outputs of the account that the transfer spends, all of one token. The first
     /// leads.
     pub inputs: Vec<TokenCoin>,
@@ -50,7 +52,7 @@ impl Transfer {
         account: Hash,
         coin: Option<usize>,
     ) -> Result<TxContext<'a>> {
-        let token = self.token;
+        let token = &self.token;
         let leader = context.inputs.len();
         let mut next = Vec::with_capacity(self.outputs.len());
         for output in &self.outputs {
@@ -106,7 +108,7 @@ impl Transfer {
     /// outputs. `has_coin` says whether a coin at the account's address is among the inputs.
     fn check_one(&self, account: Hash, has_coin: bool) -> Result<()> {
         let token_id = self.token_id()?;
-        let token = self.token;
+        let token = &self.token;
         if self.inputs.len() > token.max_inputs
             || self.outputs.is_empty()
             || self.outputs.len() > token.max_outputs

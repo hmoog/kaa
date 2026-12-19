@@ -16,6 +16,8 @@
 //! is submitted anywhere. Every key is a public test value, and one-time keys sign raw, with no
 //! journal, except where a test is about the journal.
 
+use std::sync::Arc;
+
 use argent_runtime::{BuilderError, InputSigScript};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
@@ -873,7 +875,7 @@ fn the_token_keeps_its_own_rules() {
     // at once.
     let mut lenient = Token::rebuild(tempfile::tempdir().unwrap().path());
     lenient.max_outputs = 4;
-    let lenient: &'static Token = Box::leak(Box::new(lenient));
+    let lenient = Arc::new(lenient);
     let directory = tempfile::tempdir().unwrap();
     let journal = Journal::create(&directory.path().join("account.journal"), 3).unwrap();
     let (account, sigscheme) = open_account(0x81, journal.head());

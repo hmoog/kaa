@@ -277,9 +277,9 @@ fn main() -> Result<()> {
     let change = Coin::from_output(&payment, to_payee as u32 + 1)?;
 
     step(7, "A token holder pays 500 KCC-20 tokens to the account ID");
-    let senders = mint_to_ordinary_key(token)?;
+    let senders = mint_to_ordinary_key(&token)?;
     let by_id = TokenState::held_by(account.id, 500, [0; 32]);
-    let (sent, entries) = key_transfer(token, &senders, by_id)?;
+    let (sent, entries) = key_transfer(&token, &senders, by_id)?;
     show(&sent, &entries)?;
     println!(
         "   The token output's owner is the account ID itself: {}",
