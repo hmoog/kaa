@@ -79,7 +79,7 @@ impl Token {
 
     /// The script public key of a token output holding `state`.
     pub fn script_public_key(&self, state: &TokenState) -> Result<ScriptPublicKey> {
-        let builder = builder::over(&self.artifact, [])?;
+        let builder = builder::over(&[&self.artifact])?;
         Ok(builder.script_public_key_for_actor(self.actor.as_str(), state.values()?)?)
     }
 

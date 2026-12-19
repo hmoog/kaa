@@ -1,14 +1,17 @@
 //! What the devkit adds to an Argent transaction context.
 
-use argent_runtime::{ContextInput, TxContext};
+use argent_runtime::{Artifact, BuilderError, ContextInput, TxContext};
 use kaa_core_account::{Account, AccountOperation, Address};
-use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
-use kaspa_consensus_core::{Hash, tx::UtxoEntry};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh, TransactionExt};
+use kaspa_consensus_core::{
+    Hash,
+    tx::{Transaction, UtxoEntry},
+};
 
-use crate::{Error, Result, SigScheme, Spend};
+use crate::{Error, Result, SigScheme, Spend, builder};
 
 /// What the devkit adds to a [`TxContext`]: the spend of an account and its signature, the account
-/// itself, coins at its address and its change.
+/// itself, coins at its address and its change, and the transaction it describes.
 pub trait TxContextExt: Sized {
     /// Append `spend`, after [`Spend::check`]: its inputs as the next inputs, in the order of
     /// [`Spend::inputs`], each with sequence zero, and each successor and token output as the next
@@ -39,6 +42,17 @@ pub trait TxContextExt: Sized {
 
     /// The UTXO entries the context spends, in input order.
     fn entries(&self) -> Vec<UtxoEntry>;
+
+    /// The transaction the context describes without witnesses, compute budgets or storage mass:
+    /// what the engine's signing hash covers. `apps` are as in [`TxContextExt::assemble`].
+    fn unsigned(&self, apps: &[&Artifact]) -> Result<Transaction>;
+
+    /// Build the transaction the context describes with the Argent runtime over `apps`, which hold
+    /// every actor of the context: the runtime fills every witness, runs every input in the script
+    /// engine and commits its compute budget, and the storage mass is committed after. An app named
+    /// twice counts once. Refused over no app, and while the witness of a spend is open
+    /// ([`Error::Unsigned`]).
+    fn assemble(&self, apps: &[&Artifact]) -> Result<Transaction>;
 }
 
 impl TxContextExt for TxContext<'_> {
@@ -90,5 +104,25 @@ impl TxContextExt for TxContext<'_> {
                 ContextInput::Ordinary(input) => input.utxo.clone(),
             })
             .collect()
+    }
+
+    fn unsigned(&self, apps: &[&Artifact]) -> Result<Transaction> {
+        Ok(builder::over(apps)?.build_unsigned(self)?.tx)
+    }
+
+    fn assemble(&self, apps: &[&Artifact]) -> Result<Transaction> {
+        let mut tx = builder::over(apps)?.build(self).map_err(|error| match error {
+            BuilderError::EntryArgsCallback { input_index, actor, entry, source } => {
+                match source.downcast::<Error>() {
+                    Ok(refused) => *refused,
+                    Err(source) => {
+                        BuilderError::EntryArgsCallback { input_index, actor, entry, source }.into()
+                    }
+                }
+            }
+            error => error.into(),
+        })?;
+        tx.commit_storage_mass(&self.entries())?;
+        Ok(tx)
     }
 }

@@ -4,13 +4,13 @@
 
 use argent_runtime::{Artifact, BuilderError, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep};
-use kaa_devkit_argent::{Controller, TxContextExt, kcc20::Transfer};
-use kaa_devkit_wallet::{Coin, Live, TransactionExt};
+use kaa_devkit_argent::{Controller, Error, Result, TxContextExt, kcc20::Transfer};
+use kaa_devkit_wallet::{Coin, Live};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 use kaspa_txscript_errors::TxScriptError;
 
 use super::OpenController;
-use crate::{build, caller_at, token_coins};
+use crate::{build, caller_at};
 
 /// [`try_token_spend`] in the usual layout, for a transaction that must build.
 pub fn token_spend(
@@ -38,7 +38,7 @@ pub fn try_token_spend(
     outputs: &[TransactionOutput],
     transfers: &[Transfer],
     coin: Option<usize>,
-) -> Result<(Transaction, Vec<UtxoEntry>), BuilderError> {
+) -> Result<(Transaction, Vec<UtxoEntry>)> {
     let mut context = TxContext::new()
         .account(account, Keep)
         .unwrap()
@@ -67,15 +67,7 @@ pub fn try_token_spend(
     }
     let tokens: Vec<&Artifact> =
         transfers.iter().map(|transfer| &transfer.token.artifact).collect();
-    let mut tx = build(&tokens, &context)?;
-    let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin]
-        .into_iter()
-        .chain(coins)
-        .chain(token_coins(transfers))
-        .map(|coin| coin.utxo.clone())
-        .collect();
-    tx.commit_storage_mass(&entries).unwrap();
-    Ok((tx, entries))
+    Ok((build(&tokens, &context)?, context.entries()))
 }
 
 /// The coin a token held at the address points to in [`token_spend`] with `coins` coins: the first
@@ -86,13 +78,13 @@ pub fn pointed_coin(coins: usize) -> Option<usize> {
 
 /// The input whose script refused a transaction the runtime laid out: a failed `require` in that
 /// input, after every input before it had passed.
-pub fn refused_input(built: Result<(Transaction, Vec<UtxoEntry>), BuilderError>) -> usize {
+pub fn refused_input(built: Result<(Transaction, Vec<UtxoEntry>)>) -> usize {
     match built {
         Ok(_) => panic!("the transaction unexpectedly built"),
-        Err(BuilderError::InputScript {
+        Err(Error::Builder(BuilderError::InputScript {
             input_index,
             source: TxScriptError::VerifyError | TxScriptError::EvalFalse,
-        }) => input_index,
+        })) => input_index,
         Err(error) => panic!("the transaction failed for an unexpected reason: {error}"),
     }
 }

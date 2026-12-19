@@ -82,7 +82,7 @@ impl Scene {
     fn laid_out(
         &self,
         tokens: &Transfer,
-    ) -> Result<(Transaction, Vec<UtxoEntry>), argent_runtime::BuilderError> {
+    ) -> kaa_devkit_argent::Result<(Transaction, Vec<UtxoEntry>)> {
         let back = change_at(self.id(), left_over(tokens));
         let coins = std::slice::from_ref(&self.coin);
         try_token_spend(
@@ -604,11 +604,13 @@ fn several_token_outputs_merge_in_one_transaction() {
     assert!(
         matches!(
             error,
-            argent_runtime::BuilderError::LeaderActorInputCardinalityMismatch {
-                maximum: 3,
-                found: 4,
-                ..
-            }
+            kaa_devkit_argent::Error::Builder(
+                argent_runtime::BuilderError::LeaderActorInputCardinalityMismatch {
+                    maximum: 3,
+                    found: 4,
+                    ..
+                }
+            )
         ),
         "{error}"
     );

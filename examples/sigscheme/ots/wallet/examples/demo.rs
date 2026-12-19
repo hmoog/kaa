@@ -140,9 +140,8 @@ fn key_transfer(
             from.coin.utxo.amount,
         )
         .output(ScriptPublicKey::ordinary(), None, KAS);
-    let mut tx = build(&[&token.artifact], &context)?;
+    let tx = build(&[&token.artifact], &context)?;
     let entries = vec![from.coin.utxo.clone(), coin.utxo];
-    tx.commit_storage_mass(&entries)?;
     tx.execute(&entries)?;
     Ok((tx, entries))
 }

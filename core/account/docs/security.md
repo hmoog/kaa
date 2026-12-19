@@ -89,6 +89,7 @@ function that signs is called.
 | The signature covers the whole transaction, so a spend signs beside no input of a covenant it does not spend, and beside no coin at the account's address that it does not take. An ordinary coin beside it is signed for. | `a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_take` (kaa-devkit-argent) |
 | No output but those the spend makes continues the lineage of one of its inputs, and none pays to a script the engine's `is_unspendable` names or to the address of account ID zero. | `the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_itself` (kaa-examples-sigscheme-ots-contract) |
 | The outputs stand in any order that keeps the order of a token transfer's outputs. | `token_outputs_stand_anywhere_in_the_order_of_their_transfer` (kaa-devkit-argent) |
+| A transaction laid out by hand is built over the apps of its actors, with every input run and the storage mass committed, and over no app it is refused. The transaction to sign holds the same inputs and outputs and no witness. | `a_transaction_laid_out_by_hand_is_built_over_the_apps_of_its_actors` (kaa-devkit-argent) |
 | An output of the caller's that starts a covenant carries the ID for the place it stands. | `a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands` (kaa-devkit-argent) |
 
 ### Costs

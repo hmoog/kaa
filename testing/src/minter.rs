@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_devkit_argent::kcc20::{Token, TokenCoin, TokenOutput, TokenState};
-use kaa_devkit_wallet::{Coin, TransactionExt};
+use kaa_devkit_wallet::Coin;
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, Transaction, UtxoEntry},
@@ -48,8 +48,7 @@ impl Minter {
                 state! { owner: x_only(&[0x4d; 32]), extension_commitment: Token::EXTENSION },
                 KAS,
             );
-        let mut tx = build(&[&Token::reference().artifact], &context).unwrap();
-        tx.commit_storage_mass(std::slice::from_ref(&funding.utxo)).unwrap();
+        let tx = build(&[&Token::reference().artifact], &context).unwrap();
         let coin = Coin::from_output(&tx, 0).unwrap();
         Self { token_id: coin.utxo.covenant_id.unwrap(), coin, remaining: supply }
     }
@@ -83,9 +82,8 @@ impl Minter {
                 binding,
                 TokenOutput::SOMPI,
             );
-        let mut tx = build(&[&Token::reference().artifact], &context).unwrap();
+        let tx = build(&[&Token::reference().artifact], &context).unwrap();
         let entries = vec![self.coin.utxo.clone(), funding.utxo];
-        tx.commit_storage_mass(&entries).unwrap();
         tx.assert_accepted(&entries);
         self.coin = Coin::from_output(&tx, 0).unwrap();
         self.remaining = left;

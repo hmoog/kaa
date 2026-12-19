@@ -15,12 +15,12 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Close, Keep},
     CallerRef,
 };
-use kaa_devkit_argent::TxContextExt;
+use kaa_devkit_argent::{Controller, TxContextExt};
 use kaa_devkit_wallet::{Coin, Error, Live, Policy, TransactionExt};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,
-    tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
 fn coin(tag: u8) -> Input {
@@ -178,7 +178,7 @@ fn the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it
     ] {
         let entered = context.account(&account, Keep).unwrap();
         assert_eq!((entered.inputs.len(), entered.outputs.len()), (input + 1, output + 1));
-        let tx = build_unsigned(&[], &entered).unwrap().tx;
+        let tx = entered.unsigned(&[OpenController::app().unwrap()]).unwrap();
         assert_eq!(tx.inputs[input].previous_outpoint, account.coin.outpoint);
         assert_eq!(tx.outputs[output], account.successor_output(&account.state, input).unwrap());
     }
@@ -258,6 +258,48 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
         policy.check_laid_in(&tx, 1).unwrap_err(),
         Error::Successors { id: policy.id, input: 1, count: 2 }
     );
+}
+
+#[test]
+fn a_transaction_laid_out_by_hand_is_built_over_the_apps_of_its_actors() {
+    // Shows: what builds a transaction the caller lays out. An account beside the open controller
+    // it names is laid out by hand and built over the open controller's app, named once or twice,
+    // and every input passes. Over no app, nothing is built.
+    let (account, controller) = open_account(0x97);
+    let context = TxContext::new()
+        .account(&account, Keep)
+        .unwrap()
+        .actor_input(
+            OpenController::ACTOR,
+            controller.state.values(),
+            OpenController::call(ONLY_SPENT),
+            controller.coin.outpoint,
+            controller.coin.utxo.clone(),
+            0,
+        )
+        .actor_output(
+            OpenController::ACTOR,
+            controller.state.values(),
+            CovenantBinding::new(1, controller.id),
+            controller.coin.utxo.amount,
+        );
+    let app = OpenController::app().unwrap();
+    let tx = context.assemble(&[app]).unwrap();
+    tx.assert_accepted(&context.entries());
+    assert_eq!(context.assemble(&[app, app]).unwrap().id(), tx.id());
+
+    // The transaction to sign holds the same inputs and outputs, and no witness.
+    let unsigned = context.unsigned(&[app]).unwrap();
+    assert_eq!(unsigned.outputs, tx.outputs);
+    for (bare, built) in unsigned.inputs.iter().zip(&tx.inputs) {
+        assert_eq!(bare.previous_outpoint, built.previous_outpoint);
+        assert!(bare.signature_script.is_empty());
+    }
+    assert!(!tx.inputs[1].signature_script.is_empty());
+
+    // Over no app, nothing is built.
+    assert_refused!(context.assemble(&[]), kaa_devkit_argent::Error::NoApp);
+    assert_refused!(context.unsigned(&[]), kaa_devkit_argent::Error::NoApp);
 }
 
 #[test]

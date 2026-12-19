@@ -14,7 +14,7 @@ use kaa_devkit_argent::{
     Controller, Spend, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
+use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_wallet::SigningKey;
 use kaa_testing::{
@@ -82,9 +82,7 @@ fn deposit_from(account: Hash, tag: u8, index: u32) -> Result<Coin> {
     let context = TxContext::new()
         .input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0)
         .output(Address::try_new(account)?.script_public_key(), None, DEPOSIT);
-    let mut tx = build(&[], &context)?;
-    tx.commit_storage_mass(std::slice::from_ref(&coin.utxo))?;
-    Ok(Coin::from_output(&tx, 0)?)
+    Ok(Coin::from_output(&build(&[], &context)?, 0)?)
 }
 
 /// A payment from `count` deposits to `payees` outputs of an ordinary script: 60 KAS of each
@@ -257,10 +255,7 @@ fn key_transfer(
         .input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0)
         .actor_output(token.actor(), to.values()?, binding, from.coin.utxo.amount)
         .output(ScriptPublicKey::ordinary(), None, KAS);
-    let mut tx = build(&[&token.artifact], &context)?;
-    let entries = vec![from.coin.utxo.clone(), coin.utxo];
-    tx.commit_storage_mass(&entries)?;
-    Ok((tx, entries))
+    Ok((build(&[&token.artifact], &context)?, vec![from.coin.utxo.clone(), coin.utxo]))
 }
 
 /// How an account holds a token output.
