@@ -106,6 +106,10 @@ pub enum Error {
     #[error("the spend stands too far back among the inputs for a caller reference")]
     CallerRefRange,
 
+    /// A spend that closes the account keeps a token output for it, which nothing moves afterwards.
+    #[error("the spend closes the account and keeps a token output for it")]
+    TokenKeptForClosed,
+
     /// An output pays to a script that no transaction can spend.
     #[error("an output pays to a script that no transaction can spend")]
     UnspendableOutput,
