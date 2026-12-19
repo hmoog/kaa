@@ -151,8 +151,9 @@ and relay are not exercised.
   over the apps of its actors.
 - **Argent only.** A controller written without Argent cannot use the
   `Controller` trait or `Spend` as they are.
-- **No tests of its own.** Every crate's tests build through it: the
-  account's, each sigscheme's and the recovery policy's.
+- **Open controllers in its own tests.** The crate's tests sign with
+  kaa-testing's open controller, whose script checks nothing. What a
+  signature covers is tested with each sigscheme, in its crate.
 
 ## Layout
 

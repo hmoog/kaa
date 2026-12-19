@@ -48,9 +48,9 @@ pub trait TxContextExt: Sized {
 
     /// Build the transaction the context describes with the Argent runtime over `apps`, which hold
     /// every actor of the context: the runtime fills every witness, runs every input in the script
-    /// engine and commits its compute budget, and the storage mass is committed after. An app named
-    /// twice counts once. Refused over no app, and while the witness of a spend is open
-    /// ([`Error::Unsigned`]).
+    /// engine and commits its compute budget, and the storage mass is committed after. An artifact
+    /// given twice counts once, and two different artifacts of one app are refused. Refused over no
+    /// app, and while the witness of a spend is open ([`Error::Unsigned`]).
     fn assemble(&self, apps: &[&Artifact]) -> Result<Transaction>;
 }
 

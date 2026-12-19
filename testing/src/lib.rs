@@ -19,16 +19,16 @@
 //!   source, and what a test does with it. [`key_transfer()`] and [`key_transfer_with`] move it for
 //!   a key holder. [`tokens_created`], [`token_coins`] and [`left_over`] are the token outputs, the
 //!   token coins and the change of a transaction's transfers.
-//! - [`Plan`]: a transaction made of one spend, with the outputs a test adds, laid out one way.
+//! - [`Plan`]: a transaction made of one spend, with a lock time and an order of its outputs.
 //!   [`AT_ACCOUNT`], [`AT_CONTROLLER`] and [`FIRST_FREE`] are where its parts stand when the
 //!   account names the signing controller directly.
 //! - [`Input`], [`raw`], [`raw_with`] and [`Layout`]: a transaction laid out by hand, input by
 //!   input. [`caller_at`], [`ONLY_SPENT`] and [`CHANGED`] are references to a caller in its
 //!   controller's witness, and [`orders()`] is every order of a number of things. [`push()`] is the
 //!   push of data in such a witness, and [`replace_push`] puts one push in the place of another.
-//! - [`Contracts`]: the Argent sources of a controller's crate, compiled as they are or as an
-//!   edited copy. [`assert_generated_current`]: the Silverscript and the artifact a crate checks in
-//!   are what the compiler writes for them.
+//! - [`Contracts`]: the Argent sources of a controller's crate, and their compilation.
+//!   [`assert_generated_current`]: the Silverscript and the artifact a crate checks in are what the
+//!   compiler writes for them.
 //! - [`open`]: the open controller, which checks nothing, and transactions of an account beside it.
 //!
 //! Every key and UTXO here is a public test value. Never use one with real funds.

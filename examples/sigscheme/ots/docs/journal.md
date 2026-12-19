@@ -33,10 +33,10 @@ exactly one copy of the file:
   does it bind the key. A transaction that fails leaves the key free,
   and its signature never leaves the process.
 - **Nothing beside the spend.** The journal signs for a spend in the
-  spend's own transaction, which holds the spend and no other input. An
-  input of somebody else's, an ordinary coin that pays the fee say, could
-  be spent elsewhere first, and the key would stay bound to a
-  transaction that can never confirm.
+  spend's own transaction, which holds the spend and no other input,
+  with lock time zero. An input of somebody else's, an ordinary coin
+  that pays the fee say, could be spent elsewhere first, and the key
+  would stay bound to a transaction that can never confirm.
 - **No free key outside that run.** Asked for a signature over a bare
   message (`Journal::sign_request`), the journal signs only with a key
   that is bound to exactly that message, which gives the signature it
@@ -108,7 +108,7 @@ let authorized = journal.authorize(&spend)?;               // signs, runs, binds
 reproducible demos and tests. A master anyone else knows protects
 nothing.
 
-Both `authorize` and `sign` take the spend and its transaction, never a
+Both `authorize` and `sign` take the spend, never a
 bare message: a message carries the signing hash of a transaction the
 journal cannot see, and so could cover an account the caller did not
 name. `sign_request` takes a bare message, and so it signs with no free

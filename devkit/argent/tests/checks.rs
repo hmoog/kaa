@@ -9,7 +9,7 @@
 //!
 //! Every controller here is an open controller, a test fixture that checks nothing.
 
-use argent_runtime::{InputSigScript, TxContext};
+use argent_runtime::{BuilderError, InputSigScript, TxContext};
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Close, Keep},
@@ -263,8 +263,9 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
 #[test]
 fn a_transaction_laid_out_by_hand_is_built_over_the_apps_of_its_actors() {
     // Shows: what builds a transaction the caller lays out. An account beside the open controller
-    // it names is laid out by hand and built over the open controller's app, named once or twice,
-    // and every input passes. Over no app, nothing is built.
+    // it names is laid out by hand and built over the open controller's app, given once or twice,
+    // and every input passes. Over no app, nothing is built, and two different artifacts of one app
+    // are refused.
     let (account, controller) = open_account(0x97);
     let context = TxContext::new()
         .account(&account, Keep)
@@ -300,6 +301,14 @@ fn a_transaction_laid_out_by_hand_is_built_over_the_apps_of_its_actors() {
     // Over no app, nothing is built.
     assert_refused!(context.assemble(&[]), kaa_devkit_argent::Error::NoApp);
     assert_refused!(context.unsigned(&[]), kaa_devkit_argent::Error::NoApp);
+
+    // Another artifact under the same app's name is not the same app.
+    let mut other = app.clone();
+    other.id.push('0');
+    assert_refused!(
+        context.assemble(&[app, &other]),
+        kaa_devkit_argent::Error::Builder(BuilderError::DuplicateAppAlias(_))
+    );
 }
 
 #[test]
