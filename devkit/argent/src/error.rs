@@ -56,6 +56,10 @@ pub enum Error {
     #[error("the signature script of a controller starts with a caller reference")]
     NoCallerRef,
 
+    /// A transaction is to be built over no app: the Argent runtime builds over at least one.
+    #[error("a transaction is built over at least one app")]
+    NoApp,
+
     /// A change output of a genesis belongs to a covenant.
     #[error("this output cannot belong to a covenant")]
     BoundChange,

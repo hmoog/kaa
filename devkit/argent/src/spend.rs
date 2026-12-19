@@ -19,20 +19,17 @@
 //! the engine's signing hash of its input, how it signs, the arguments of its witness, and what it
 //! refuses beyond the checks here.
 
-use argent_runtime::{Artifact, ContextInput, EntryArgs, EntryCall, TxBuilder, TxContext, args};
+use argent_runtime::{Artifact, ContextInput, EntryArgs, EntryCall, TxContext, args};
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
     hashing::sighash::SigHashReusedValuesUnsync,
-    tx::{
-        CovenantBinding, MutableTransaction, PopulatedTransaction, Transaction, TransactionOutput,
-        UtxoEntry,
-    },
+    tx::{CovenantBinding, PopulatedTransaction, Transaction, TransactionOutput, UtxoEntry},
 };
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 
-use crate::{Error, LiveExt, Result, SigScheme, TxContextExt, builder, kcc20::Transfer};
+use crate::{Error, LiveExt, Result, SigScheme, TxContextExt, kcc20::Transfer};
 
 /// What one signature authorizes: the account and what happens to it, the controllers between it
 /// and the one that signs, the controller that signs, and what the spend takes at the account's
@@ -117,6 +114,13 @@ impl<S: SigScheme> Spend<S> {
         coins
     }
 
+    /// The apps the spend runs: its sigscheme's, then the program of each token it moves.
+    pub fn apps(&self) -> Result<Vec<&'static Artifact>> {
+        let mut apps = vec![S::app()?];
+        apps.extend(self.transfers.iter().map(|transfer| &transfer.token.artifact));
+        Ok(apps)
+    }
+
     /// What the account holds after this spend, or `None` if the spend closes it
     /// ([`Live::next_account`]).
     pub fn next_account(&self) -> Result<Option<Account>> {
@@ -179,21 +183,20 @@ impl<S: SigScheme> Spend<S> {
     /// ([`TxContextExt::spend`]).
     pub fn message(&self, context: &TxContext<'_>) -> Result<S::Message> {
         self.check()?;
-        S::message(self, self.checked(&self.builder()?.build_unsigned(context)?)?)
+        S::message(self, self.checked(&self.unsigned(context)?, &context.entries())?)
     }
 
     /// The transaction `context` describes without witnesses, compute budgets or storage mass: what
     /// the engine's signing hash covers.
     pub fn unsigned(&self, context: &TxContext<'_>) -> Result<Transaction> {
-        Ok(self.builder()?.build_unsigned(context)?.tx)
+        context.unsigned(&self.apps()?)
     }
 
     /// Build the transaction `context` describes, which holds this spend with its signature in
-    /// ([`TxContextExt::signature`]): the Argent runtime fills every witness, runs every input in
-    /// the script engine and commits its compute budget, and the storage mass is committed after.
+    /// ([`TxContextExt::signature`]), over the apps the spend runs ([`TxContextExt::assemble`]).
     /// Refused while the witness is open ([`Error::Unsigned`]).
     pub fn assemble(&self, context: &TxContext<'_>) -> Result<Transaction> {
-        builder::assemble(&self.builder()?, context)
+        context.assemble(&self.apps()?)
     }
 
     /// [`Spend::assemble`], and require what a node's mempool would: every script passes under its
@@ -450,23 +453,12 @@ impl<S: SigScheme> Spend<S> {
         Ok(())
     }
 
-    /// Every check of the transaction `unsigned`, which holds no witness yet, then the engine's
-    /// signing hash of the signing controller's input in it, hash type "all": what a signature over
-    /// this spend covers.
-    fn checked(&self, unsigned: &MutableTransaction<Transaction>) -> Result<Word> {
-        let entries: Option<Vec<UtxoEntry>> = unsigned.entries.iter().cloned().collect();
-        let entries = entries.ok_or(kaa_devkit_wallet::Error::Entries)?;
-        let tx = &unsigned.tx;
-        self.check_transaction(tx, &entries)?;
-        tx.fee(&entries)?;
-        Ok(tx.signing_hash(&entries, tx.input_index(&self.sigscheme.coin.outpoint)?)?)
-    }
-
-    /// The Argent runtime's builder over the apps the spend runs: its sigscheme's, and the program
-    /// of each token it moves.
-    fn builder(&self) -> Result<TxBuilder<'static>> {
-        let tokens: Vec<&'static Artifact> =
-            self.transfers.iter().map(|transfer| &transfer.token.artifact).collect();
-        builder::over(S::app()?, tokens)
+    /// Every check of the transaction `tx`, which holds no witness yet and spends `entries` in
+    /// input order, then the engine's signing hash of the signing controller's input in it, hash
+    /// type "all": what a signature over this spend covers.
+    fn checked(&self, tx: &Transaction, entries: &[UtxoEntry]) -> Result<Word> {
+        self.check_transaction(tx, entries)?;
+        tx.fee(entries)?;
+        Ok(tx.signing_hash(entries, tx.input_index(&self.sigscheme.coin.outpoint)?)?)
     }
 }

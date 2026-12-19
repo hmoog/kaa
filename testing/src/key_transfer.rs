@@ -2,7 +2,7 @@
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args};
 use kaa_devkit_argent::kcc20::{Token, TokenCoin, TokenOutput, Transfer};
-use kaa_devkit_wallet::{Coin, TransactionExt};
+use kaa_devkit_wallet::Coin;
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 
 use crate::{
@@ -60,8 +60,6 @@ pub fn key_transfer_with(
     for output in also {
         context = context.output(output.script_public_key.clone(), None, output.value);
     }
-    let mut tx = build(&[&Token::reference().artifact], &context).unwrap();
-    let entries = vec![from.coin.utxo.clone(), funding.utxo];
-    tx.commit_storage_mass(&entries).unwrap();
-    (tx, entries)
+    let tx = build(&[&Token::reference().artifact], &context).unwrap();
+    (tx, vec![from.coin.utxo.clone(), funding.utxo])
 }

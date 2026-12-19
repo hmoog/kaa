@@ -6,7 +6,7 @@ use kaa_core_account::{
     AccountOperation::{self, Keep},
 };
 use kaa_devkit_argent::{Controller, LiveExt, TxContextExt};
-use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt};
+use kaa_devkit_wallet::{Coin, Live, P2sh};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 use kaspa_txscript_errors::TxScriptError;
 
@@ -52,14 +52,7 @@ pub fn spend(
     for output in outputs {
         context = context.output(output.script_public_key.clone(), output.covenant, output.value);
     }
-    let mut tx = build(&[], &context).unwrap();
-    let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin]
-        .into_iter()
-        .chain(coins)
-        .map(|coin| coin.utxo.clone())
-        .collect();
-    tx.commit_storage_mass(&entries).unwrap();
-    (tx, entries)
+    (build(&[], &context).unwrap(), context.entries())
 }
 
 /// The honest layout by hand: the account and the controller, then `coins`; their successors, then
