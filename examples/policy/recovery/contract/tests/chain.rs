@@ -35,7 +35,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
 };
 use kaa_devkit::{AccountExt, Coin, Live};
-use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy, RecoveryPolicyExt};
+use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_testing::open::{OpenController, controller_after, controller_output};
 use kaspa_consensus_core::{
@@ -443,7 +443,7 @@ fn a_chain_that_ends_in_no_recovery_controller_only_spends() {
     let (first, second, third) = (&scene.first, &scene.second, &scene.third);
     assert_eq!(third.controller.state.recovery_id(), Hash::default());
     let fresh = OpenController::open(0x61);
-    let repair = third.controller.on_recovery_path(&third.renamed(&fresh));
+    let repair = third.controller.call(RecoveryCall::Recover(third.renamed(&fresh)));
     assert_eq!(own_refusal(repair), Error::NeverOpens);
 
     // Every spend controller pays.

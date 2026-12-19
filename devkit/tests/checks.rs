@@ -3,7 +3,7 @@
 //! The account's script refuses a layout that does not pair it with its controller. The library
 //! checks the same before a signer uses a key, and gives a reason instead of a failed execution:
 //! [`Live::check_continued`] for a finished transaction, [`TxContextExt::account`] for the place an
-//! account is appended at, and [`Policy::check_laid_in`] for a policy at its input with its one
+//! account is appended at, and [`PolicyCall::check_laid_in`] for a policy at its input with its one
 //! successor. Each account layout the library refuses here is also run in the script engine, where
 //! the account's script refuses it too.
 //!
@@ -13,9 +13,8 @@ use argent_runtime::{BuilderError, InputSigScript, TxContext};
 use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Close, Keep},
-    CallerRef,
 };
-use kaa_devkit::{Coin, Controller, Error, Live, Policy, TransactionExt, TxContextExt};
+use kaa_devkit::{Coin, Controller, Error, Live, TransactionExt, TxContextExt};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,
@@ -193,18 +192,10 @@ fn the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it
 #[test]
 fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference() {
     let (account, controller) = open_account(0xc1);
-    let policy = Policy {
-        id: controller.id,
-        coin: controller.coin.clone(),
-        signature_script_after_caller_ref: controller.state.witness(caller_at(0, false))
-            [size_of::<CallerRef>()..]
-            .to_vec(),
-        next_script_public_key: controller.coin.utxo.script_public_key.clone(),
-        changed: false,
-        answers_change: true,
-        asks_for: None,
-        names: vec![],
-    };
+    let call = OpenCall { next: controller.state, asks: Hash::default(), answers_change: true };
+    let policy = controller.call(call).unwrap();
+    assert!(!policy.changed() && policy.answers_change());
+    assert_eq!((policy.id(), policy.coin()), (controller.id, &controller.coin));
 
     // Beside the account that names it.
     let (tx, entries) = raw(
@@ -217,7 +208,7 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
     // The policy at another input than the library says.
     assert_refused!(
         policy.check_laid_in(&tx, 0),
-        == Error::NotSpentAt { outpoint: policy.coin.outpoint, input: 0 }
+        == Error::NotSpentAt { outpoint: policy.coin().outpoint, input: 0 }
     );
 
     // Its successor at another output than its own index: the library finds it by its binding.
@@ -238,13 +229,13 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
     let (tx, _) = raw(&[coin(0xc5), Input::controller(&controller)], &[change()]);
     assert_refused!(
         policy.check_laid_in(&tx, 1),
-        == Error::Successors { id: policy.id, input: 1, count: 0 }
+        == Error::Successors { id: policy.id(), input: 1, count: 0 }
     );
     let (tx, _) =
         raw(&[coin(0xc6), Input::controller(&controller)], &[controller_output(&controller, 0)]);
     assert_refused!(
         policy.check_laid_in(&tx, 1),
-        == Error::SuccessorUnbound { id: policy.id, output: 0, input: 1 }
+        == Error::SuccessorUnbound { id: policy.id(), output: 0, input: 1 }
     );
     let (tx, _) = raw(
         &[coin(0xc7), Input::controller(&controller)],
@@ -252,7 +243,7 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
     );
     assert_refused!(
         policy.check_laid_in(&tx, 1),
-        == Error::Successors { id: policy.id, input: 1, count: 2 }
+        == Error::Successors { id: policy.id(), input: 1, count: 2 }
     );
 }
 

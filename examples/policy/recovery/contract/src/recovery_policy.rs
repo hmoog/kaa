@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, IntoArtifactValue, state};
 use kaa_core_account::CallerRef;
-use kaa_devkit::{Controller, Result};
+use kaa_devkit::{Controller, Policy, Result};
 use kaspa_consensus_core::Hash;
 
-use crate::{Error, Recovery};
+use crate::{Error, Recovery, RecoveryCall};
 
 /// What a recovery policy holds: the two controllers it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,4 +109,44 @@ impl Controller for RecoveryPolicy {
 
     const ACTOR: &'static str = "kaa_examples_policy_recovery_contract::Policy";
     const ARTIFACT: &'static str = include_str!("../generated/artifact.json");
+}
+
+impl Policy for RecoveryPolicy {
+    fn entry(call: &RecoveryCall) -> &'static str {
+        match call {
+            RecoveryCall::Spend => Self::SPEND,
+            RecoveryCall::Recover(_) => Self::RECOVER,
+        }
+    }
+
+    fn arguments(&self, call: &RecoveryCall) -> Result<Vec<ArtifactValue>> {
+        Ok(match call {
+            RecoveryCall::Spend => vec![],
+            RecoveryCall::Recover(next) => next.recover_arguments().to_vec(),
+        })
+    }
+
+    fn next_state(&self, call: &RecoveryCall) -> Self {
+        match call {
+            RecoveryCall::Spend => *self,
+            RecoveryCall::Recover(next) => *next,
+        }
+    }
+
+    fn asks(&self, call: &RecoveryCall) -> Result<Hash> {
+        match call {
+            RecoveryCall::Spend => Ok(self.spend),
+            RecoveryCall::Recover(_) => Ok(self.recoverer().ok_or(Error::NeverOpens)?),
+        }
+    }
+
+    fn answers_change(call: &RecoveryCall) -> bool {
+        matches!(call, RecoveryCall::Recover(_))
+    }
+
+    fn names(&self) -> Vec<Hash> {
+        self.named()
+    }
+
+    type Call = RecoveryCall;
 }

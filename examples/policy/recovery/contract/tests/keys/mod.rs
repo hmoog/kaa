@@ -8,8 +8,8 @@
 #![allow(dead_code)]
 
 use kaa_core_account::{Account, AccountOperation::ChangeController, CallerRef};
-use kaa_devkit::{Coin, Controller, Live, Policy, Spend, TransactionExt, Word};
-use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
+use kaa_devkit::{Coin, Controller, Live, PolicyCall, Spend, TransactionExt, Word};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_testing::signature_script;
@@ -53,7 +53,7 @@ impl Keys {
     pub fn plan(
         &self,
         account: &Live<Account>,
-        path: Vec<Policy>,
+        path: Vec<PolicyCall>,
         coins: Vec<Coin>,
         outputs: Vec<TransactionOutput>,
     ) -> Plan {
@@ -78,8 +78,19 @@ impl Keys {
     /// signed hash is [`unchecked`]'s, so this signs a plan the library refuses to sign as well, to
     /// show what the scripts do with it.
     pub fn signed_unrun(&self, plan: &Plan) -> (Transaction, Vec<UtxoEntry>) {
-        let m = unchecked(plan);
-        let (tx, entries) = self.built_with(plan, &self.key().sign(&m));
+        self.signed_unrun_over(plan, plan.unsigned().unwrap().outputs)
+    }
+
+    /// [`Keys::signed_unrun`] with `outputs` in place of the plan's: for a transaction the signing
+    /// library does not lay out, with the next key's signature over exactly that transaction.
+    pub fn signed_unrun_over(
+        &self,
+        plan: &Plan,
+        outputs: Vec<TransactionOutput>,
+    ) -> (Transaction, Vec<UtxoEntry>) {
+        let (unsigned, entries) = self.built_over(plan, &outputs, None);
+        let m = unsigned.signing_hash(&entries, plan.sigscheme_index()).unwrap();
+        let (tx, entries) = self.built_over(plan, &outputs, Some(&self.key().sign(&m)));
         // The signature is over exactly this transaction.
         assert_eq!(tx.signing_hash(&entries, plan.sigscheme_index()).unwrap(), m);
         (tx, entries)
@@ -90,6 +101,18 @@ impl Keys {
     /// Every controller receives the reference to the input before it, as the library writes it: as
     /// changed if the account is changed or a policy before it is. Nothing is run.
     pub fn built_with(&self, plan: &Plan, signature: &Signature) -> (Transaction, Vec<UtxoEntry>) {
+        self.built_over(plan, &plan.unsigned().unwrap().outputs, Some(signature))
+    }
+
+    /// [`Keys::built_with`] with `outputs` in place of the plan's, and with `signature` in the
+    /// witness of this chain's controller if there is one: without it that witness is empty, as in
+    /// the transaction a key signs.
+    fn built_over(
+        &self,
+        plan: &Plan,
+        outputs: &[TransactionOutput],
+        signature: Option<&Signature>,
+    ) -> (Transaction, Vec<UtxoEntry>) {
         assert!(
             plan.transfers.is_empty() && plan.lock_time == 0,
             "built by hand without tokens and without a lock time"
@@ -103,24 +126,26 @@ impl Keys {
         let mut caller = plan.account_index();
         for (policy, at) in plan.path.iter().zip(plan.policy_indexes()) {
             let signature_script = policy.signature_script(&caller_at(caller, changed));
-            inputs[at] = Some(Input { coin: policy.coin.clone(), signature_script });
-            changed |= policy.changed;
+            inputs[at] = Some(Input { coin: policy.coin().clone(), signature_script });
+            changed |= policy.changed();
             caller = at;
         }
         let caller_ref = caller_at(caller, changed);
         let mut inputs: Vec<Input> = inputs.into_iter().map(Option::unwrap).collect();
         inputs.push(Input { coin: plan.sigscheme.coin.clone(), signature_script: vec![] });
         inputs.extend(plan.coins.iter().map(|coin| Input::address(plan.account.id, coin.clone())));
-        let (mut tx, entries) = raw(&inputs, &plan.unsigned().unwrap().outputs);
+        let (mut tx, entries) = raw(&inputs, outputs);
         assert_eq!(entries, plan.entries());
-        tx.inputs[plan.sigscheme_index()].signature_script = signature_script(
-            &plan.sigscheme.state,
-            &caller_ref,
-            plan.next_state.public_key,
-            signature,
-        )
-        .unwrap();
-        tx.finalize();
+        if let Some(signature) = signature {
+            tx.inputs[plan.sigscheme_index()].signature_script = signature_script(
+                &plan.sigscheme.state,
+                &caller_ref,
+                plan.next_state.public_key,
+                signature,
+            )
+            .unwrap();
+            tx.finalize();
+        }
         (tx, entries)
     }
 
@@ -176,7 +201,7 @@ impl Level {
 
     /// The level on its recovery path, coming back naming `fresh` for spending and its recovery
     /// controller as before.
-    pub fn renamed(&self, fresh: &Keys) -> (RecoveryPolicy, Policy) {
+    pub fn renamed(&self, fresh: &Keys) -> (RecoveryPolicy, PolicyCall) {
         let next = RecoveryPolicy { spend: fresh.id(), ..self.controller.state };
         (next, repaired(&self.controller, &next))
     }
@@ -190,17 +215,17 @@ pub fn unchecked(plan: &Plan) -> Word {
 }
 
 /// `controller` as a policy on its spend path.
-pub fn agreeing(controller: &Live<RecoveryPolicy>) -> Policy {
-    controller.on_spend_path().unwrap()
+pub fn agreeing(controller: &Live<RecoveryPolicy>) -> PolicyCall {
+    controller.call(RecoveryCall::Spend).unwrap()
 }
 
 /// `controller` as a policy on its recovery path, coming back naming `next`.
-pub fn repaired(controller: &Live<RecoveryPolicy>, next: &RecoveryPolicy) -> Policy {
-    controller.on_recovery_path(next).unwrap()
+pub fn repaired(controller: &Live<RecoveryPolicy>, next: &RecoveryPolicy) -> PolicyCall {
+    controller.call(RecoveryCall::Recover(*next)).unwrap()
 }
 
 /// `controller` as a policy on its recovery path, coming back as it is: it passes what it is asked
 /// on to its recovery controller.
-pub fn passing(controller: &Live<RecoveryPolicy>) -> Policy {
+pub fn passing(controller: &Live<RecoveryPolicy>) -> PolicyCall {
     repaired(controller, &controller.state)
 }
