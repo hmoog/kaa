@@ -89,18 +89,20 @@ A wallet follows this flow:
    names the sigscheme, and `AccountExt::verify_genesis` checks it. The
    address follows from the account ID.
 2. **Pay.** `Journal::next` gives what the sigscheme holds after the
-   payment: the next public key of the chain. The payment is a `Spend`,
-   laid into an Argent `TxContext` (`TxContextExt::spend`), and the
-   payees are added to that context. `Journal::authorize` has the spend
-   check the transaction, signs in memory, runs the whole signed
-   transaction in the script engine, binds the key and returns the
-   transaction. `Spend::successors` reads back the account and the
-   sigscheme one key on.
+   payment: the next public key of the chain. The payment is a `Spend`
+   with the outputs it pays to and its fee: what is left comes back at
+   the account's address. `Journal::authorize` has the spend check its
+   transaction, signs in memory, runs the whole signed transaction in
+   the script engine, binds the key and returns the transaction.
+   `Spend::successors` reads back the account and the sigscheme one key
+   on.
 
    ```rust
-   let spend = Spend::new(&account, &sigscheme, wallet.next(&sigscheme.state)?).coins(coins);
-   let context = TxContext::new().spend(&spend)?.output(payee, None, amount);
-   let authorized = wallet.authorize(&spend, context)?;
+   let spend = Spend::new(&account, &sigscheme, wallet.next(&sigscheme.state)?)
+       .coins(coins)
+       .outputs(vec![payee])
+       .fee(fee);
+   let authorized = wallet.authorize(&spend)?;
    let (account, sigscheme) = spend.successors(&authorized.transaction)?;
    ```
 
@@ -200,7 +202,7 @@ the contract.
 | [`wallet/src/error.rs`](wallet/src/error.rs), [`wallet/src/result.rs`](wallet/src/result.rs) | `Error` and `Result` of the journal. |
 | [`wallet/examples/demo.rs`](wallet/examples/demo.rs) | `demo`, the walkthrough. |
 | [`wallet/tests/journal.rs`](wallet/tests/journal.rs) | The signing journal. |
-| [`testing/src/lib.rs`](testing/src/lib.rs) | Test key chains, spends laid out by hand, and the journal over a test plan. |
+| [`testing/src/lib.rs`](testing/src/lib.rs) | Test key chains and spends laid out by hand. |
 | [`docs/protocol.md`](docs/protocol.md) | The one-time signature, the public key, the witness, and what the key signs: the engine's signing hash. |
 | [`docs/journal.md`](docs/journal.md) | The signing journal. |
 | [`docs/security.md`](docs/security.md) | What the sigscheme guarantees, the evidence, the assumptions, and what is not verified. |

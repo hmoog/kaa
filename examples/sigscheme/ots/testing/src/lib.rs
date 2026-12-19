@@ -12,7 +12,7 @@ use kaa_devkit_argent::{
 };
 use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
-use kaa_examples_sigscheme_ots_wallet::{Authorized, Journal, SigningKey};
+use kaa_examples_sigscheme_ots_wallet::SigningKey;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.
 pub use kaa_testing::*;
@@ -26,25 +26,6 @@ use kaspa_txscript_errors::TxScriptError;
 
 /// A transaction made of one spend that a one-time-signature sigscheme signs.
 pub type Plan = kaa_testing::Plan<Ots>;
-
-/// The journal over a [`Plan`]: the plan's spend in the plan's transaction.
-pub trait JournalTestExt {
-    /// [`Journal::sign`] for the plan's spend in the plan's transaction.
-    fn sign_plan(&self, plan: &Plan) -> kaa_examples_sigscheme_ots_wallet::Result<Signature>;
-
-    /// [`Journal::authorize`] for the plan's spend in the plan's transaction.
-    fn authorize_plan(&self, plan: &Plan) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized>;
-}
-
-impl JournalTestExt for Journal {
-    fn sign_plan(&self, plan: &Plan) -> kaa_examples_sigscheme_ots_wallet::Result<Signature> {
-        self.sign(&plan.spend, &plan.context()?)
-    }
-
-    fn authorize_plan(&self, plan: &Plan) -> kaa_examples_sigscheme_ots_wallet::Result<Authorized> {
-        self.authorize(&plan.spend, plan.context()?)
-    }
-}
 
 /// The compiled app of the one-time-signature sigscheme, as its crate ships it.
 pub fn scripts() -> &'static Artifact {

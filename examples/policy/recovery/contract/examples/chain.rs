@@ -19,9 +19,9 @@
 
 use std::path::Path;
 
-use argent_runtime::{InputSigScript, TxContext};
+use argent_runtime::InputSigScript;
 use kaa_core_account::{Account, Address, CallerRef};
-use kaa_devkit_argent::{Controller, LiveExt, Spend, TxContextExt};
+use kaa_devkit_argent::{Controller, LiveExt, Spend};
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_sigscheme_ots_contract::Ots;
@@ -87,15 +87,9 @@ impl Keys {
     /// `paid` goes to an ordinary script and the rest of the coin comes back at the account's
     /// address, less the fee. Returns the transaction and the entries it spends.
     fn authorize(&self, spend: &Spend<Ots>, paid: u64) -> Result<(Transaction, Vec<UtxoEntry>)> {
-        // The spend lays in the account, the path, this controller and the coin, and the successors
-        // of the first three. Its witness stays open for the journal.
-        let mut context = TxContext::new().spend(spend)?;
-        if paid > 0 {
-            context = context.output(ScriptPublicKey::ordinary(), None, paid);
-        }
-        let context = context.change(spend.account.id, FEE)?;
-        let entries = context.entries();
-        Ok((self.journal.authorize(spend, context)?.transaction, entries))
+        let payee = TransactionOutput::new(paid, ScriptPublicKey::ordinary());
+        let spend = spend.clone().outputs(Vec::from_iter((paid > 0).then_some(payee))).fee(FEE);
+        Ok((self.journal.authorize(&spend)?.transaction, spend.entries()))
     }
 
     /// [`Keys::authorize`], and take the transaction as confirmed: this controller is one key on.

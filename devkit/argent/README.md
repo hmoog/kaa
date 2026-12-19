@@ -32,8 +32,8 @@ once it is spent.
 | `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its compiled app, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). The compiled app is `ARTIFACT`, the artifact the Argent compiler writes for the controller's sources, which the crate ships: `app` gives it as an Argent `Artifact`, read once. Nothing is compiled when the library runs. A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the reference to its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_caller_ref`). `account_genesis` opens an account that names a controller already open, and `script_genesis` funds one output under any script as the first of a lineage: neither belongs to an app, so the transaction is built with the controller's. |
 | `LiveExt` | What the devkit adds to a `Live` of kaa-devkit-wallet that holds a controller's state, one output of that controller: `check` checks a live output, and `successor` gives it after a transaction that spent it. |
 | `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash (`message`), how it signs (`sign`), the arguments of its witness, and what it refuses beyond the spend's own checks. |
-| `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers. `Spend::new` starts one that keeps the account. `message` gives what its key signs for the transaction a context describes, and `assemble` and `assemble_relayable` build that transaction over the apps the spend runs (`apps`), its sigscheme's and its tokens', and run every input. |
-| `TxContextExt` | What the devkit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, `change` an output at that address with what the inputs hold beyond the outputs and the fee (none if nothing is left; refused if the inputs hold less), and `entries` gives the UTXO entries it spends, in input order. `assemble` builds the transaction it describes over the apps given, those of its actors, runs every input and commits the storage mass, and `unsigned` gives that transaction as the engine's signing hash covers it. |
+| `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers, and what it pays: its `outputs`, and its `fee` if it takes its change, one output at the account's address with what its inputs hold beyond its outputs and the fee. `Spend::new` starts one that keeps the account. `entries` gives the UTXO entries it spends, in input order. `message` gives what its key signs for the transaction a context describes, and `assemble` and `assemble_relayable` build that transaction over the apps the spend runs (`apps`), its sigscheme's and its tokens', and run every input. |
+| `TxContextExt` | What the devkit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, and `entries` gives the UTXO entries it spends, in input order. `assemble` builds the transaction it describes over the apps given, those of its actors, runs every input and commits the storage mass, and `unsigned` gives that transaction as the engine's signing hash covers it. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](docs/tokens.md)). |
 | `Error`, `Result` | Why the devkit refuses, and the result of its fallible functions. What kaa-devkit-wallet refuses is `Error::Wallet`, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
 
@@ -50,24 +50,27 @@ A wallet follows this flow:
    kaa-devkit-wallet confirms. Tokens
    arrive as outputs owned by the account ID
    (`kcc20::TokenState::held_by`).
-3. **Pay.** `Spend::new` starts a `Spend` with the sigscheme that
-   signs and what it holds afterwards. The caller adds the policies
-   between the account and the sigscheme (`path`), coins and token
-   transfers. `TxContextExt::spend` lays the spend into an Argent
-   `TxContext` and leaves the witness of its sigscheme open. The rest of
-   the transaction is the caller's to add to that context: the payees,
-   the change (`TxContextExt::change`), a lock time, an ordinary coin
-   that pays the fee. `Spend::message` checks the finished context and
-   gives what the key signs, `TxContextExt::signature` puts the
-   signature in, and `Spend::assemble_relayable` builds the transaction
-   and runs it. `Spend::successors` gives the account and the sigscheme
-   afterwards.
+3. **Pay.** `Spend::new` starts a `Spend` with the sigscheme that signs
+   and what it holds afterwards. The caller adds the policies between
+   the account and the sigscheme (`path`), coins and token transfers,
+   the outputs it pays to (`outputs`) and its fee (`fee`): what the
+   spend's inputs hold beyond both comes back at the account's address.
+   `TxContextExt::spend` lays the spend into an Argent `TxContext` and
+   leaves the witness of its sigscheme open. On an empty context that is
+   the whole transaction. Whatever else a transaction holds is the
+   caller's to add to the context: a lock time, an ordinary coin that
+   pays the fee. `Spend::message` checks the finished context and gives
+   what the key signs, `TxContextExt::signature` puts the signature in,
+   and `Spend::assemble_relayable` builds the transaction and runs it.
+   `Spend::successors` gives the account and the sigscheme afterwards.
 4. **Change the controller.** `Spend::change_controller` makes the account
    come back naming another controller. The current controller approves
    that like any other part of the spend.
 5. **Close.** `Spend::close` closes the account. Its controller approves
-   that too, and the account's reserve and coins go wherever the
-   outputs of the transaction say.
+   that too, and the account's reserve and coins go wherever the outputs
+   of the transaction say. Nothing is released at the address of a
+   closed account, so the library gives no message for a closing spend
+   with an output there.
 
 ```rust
 use argent_runtime::TxContext;
@@ -81,11 +84,11 @@ let opening = Mine::account_genesis(&funding, signature_script, &initial, reserv
 let account = initial.verify_genesis(&opening)?;
 let address = Address::try_new(account.id)?.p2sh_address(Prefix::Mainnet);
 
-let spend = Spend::new(&account, &controller, next_state).coins(coins);
-let context = TxContext::new()
-    .spend(&spend)?  // the witness of the sigscheme stays open
-    .output(payee, None, amount)
-    .change(account.id, fee)?;
+let spend = Spend::new(&account, &controller, next_state)
+    .coins(coins)
+    .outputs(vec![payee])
+    .fee(fee);  // what is left comes back at the account's address
+let context = TxContext::new().spend(&spend)?;  // the witness of the sigscheme stays open
 // Every check of the transaction, then what the key signs for it.
 let message = spend.message(&context)?;
 let signature = sign(&message);  // with the sigscheme's key, wherever it is
@@ -97,17 +100,20 @@ let (account, controller) = spend.successors(&tx)?;
 The [Schnorr sigscheme](../../examples/sigscheme/schnorr/README.md) shows the whole
 flow with a real controller, from its opening on.
 
-`TxContextExt::spend` lays the account in as the next input of the context,
-the policies of the path after it and the sigscheme behind them, then
-the coins and the token inputs. Each successor is appended as an output
-bound to its input, and is found by that binding wherever it stands, so
-the caller may move the outputs. The spend writes each controller the
+`TxContextExt::spend` lays the account in as the next input of the
+context, the policies of the path after it and the sigscheme behind
+them, then the coins and the token inputs. Each successor is appended as
+an output bound to its input, and is found by that binding wherever it
+stands, so the caller may move the outputs. The spend's own outputs
+follow the successors, the token outputs follow those, and the change
+comes last. The spend writes each controller the
 [reference](../../core/account/README.md#the-caller-reference) to the
 input before it, its caller: as changed if the account is changed, or a
 policy before it on the path is. So a spend that changes a policy, a
 [repair](../../README.md#the-recovery-policy), is one whose path holds
 that policy changed, and the [recovery
-policy](../../examples/policy/recovery/README.md) shows how one is laid out.
+policy](../../examples/policy/recovery/README.md) shows how one is laid
+out.
 
 The key signs between two steps of the caller. `Spend::message` runs
 every check on the transaction the context describes, and only then

@@ -68,17 +68,18 @@ A wallet follows this flow:
    `Schnorr::verify_genesis` checks the opening. Then the devkit opens
    the account that names its covenant ID (`Schnorr::account_genesis` with
    `AccountExt::try_new`) and checks it (`AccountExt::verify_genesis`).
-2. **Pay.** `Spend::new(&account, &controller, next)` starts a `Spend`, where
-   `next` is what the sigscheme holds afterwards: the same key, or a new
-   one that replaces it. `coins` and `transfers` add what the spend
-   takes. `TxContextExt::spend` lays the spend into an Argent `TxContext`
-   and leaves the witness of the sigscheme open, and the caller adds the
-   payees and the change to that context. `Spend::message` checks the
-   transaction and gives what the key signs, `Schnorr::sign` signs it
-   with the caller's `Keypair` (the crate holds no key), and
-   `TxContextExt::signature` puts the signature into the witness.
-   `Spend::assemble_relayable` builds the transaction and runs it.
-   `successors` gives the account and the sigscheme afterwards.
+2. **Pay.** `Spend::new(&account, &controller, next)` starts a `Spend`,
+   where `next` is what the sigscheme holds afterwards: the same key, or
+   a new one that replaces it. `coins` and `transfers` add what the
+   spend takes, `outputs` whom it pays, and `fee` its fee: what is left
+   comes back at the account's address. `TxContextExt::spend` lays the
+   spend into an Argent `TxContext` and leaves the witness of the
+   sigscheme open. `Spend::message` checks the transaction and gives
+   what the key signs, `Schnorr::sign` signs it with the caller's
+   `Keypair` (the crate holds no key), and `TxContextExt::signature`
+   puts the signature into the witness. `Spend::assemble_relayable`
+   builds the transaction and runs it. `successors` gives the account
+   and the sigscheme afterwards.
 3. **Change the controller.** `change_controller` points the account at
    another controller. The key approves that like any other part of the
    spend. `close` ends the account for good instead, and the transaction
@@ -99,11 +100,8 @@ let opening = state.genesis(&funding, signature_script, value, &[])?;
 let controller = state.verify_genesis(&opening)?;
 
 // `account` is the opened account that names `controller.id`.
-let spend = Spend::new(&account, &controller, state).coins(coins);
-let context = TxContext::new()
-    .spend(&spend)?
-    .output(payee, None, amount)
-    .change(account.id, fee)?;
+let spend = Spend::new(&account, &controller, state).coins(coins).outputs(vec![payee]).fee(fee);
+let context = TxContext::new().spend(&spend)?;
 // Every check of the transaction, then 64 bytes, the same for the same transaction.
 let signature = Schnorr::sign(&keypair, &spend.message(&context)?)?;
 // Runs every input, checks the relay fee floor.

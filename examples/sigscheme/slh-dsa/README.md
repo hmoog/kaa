@@ -92,11 +92,8 @@ let opening = state.genesis(&funding, signature_script, value, &[])?;
 let controller = state.verify_genesis(&opening)?;
 
 // `account` is the opened account that names `controller.id`.
-let spend = Spend::new(&account, &controller, state).coins(coins);
-let context = TxContext::new()
-    .spend(&spend)?
-    .output(payee, None, amount)
-    .change(account.id, fee)?;
+let spend = Spend::new(&account, &controller, state).coins(coins).outputs(vec![payee]).fee(fee);
+let context = TxContext::new().spend(&spend)?;
 // Every check of the transaction, then 7,856 bytes, the same for the same transaction.
 let signature = SlhDsa::sign(&key, &spend.message(&context)?)?;
 // Runs every input, checks the relay fee floor.

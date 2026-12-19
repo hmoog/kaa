@@ -86,14 +86,8 @@ fn deposit_from(account: Hash, tag: u8, index: u32) -> Result<Coin> {
 }
 
 /// A payment from `count` deposits to `payees` outputs of an ordinary script: 60 KAS of each
-/// deposit, in equal parts. Returns the spend and the payees' outputs. The rest of the deposits is
-/// the change ([`context`]).
-fn payment(
-    opened: &Opened,
-    tag: u8,
-    count: usize,
-    payees: usize,
-) -> Result<(Spend<Ots>, Vec<TransactionOutput>)> {
+/// deposit, in equal parts. What is left after the fee comes back at the account's address.
+fn payment(opened: &Opened, tag: u8, count: usize, payees: usize) -> Result<Spend<Ots>> {
     let mut coins = Vec::with_capacity(count);
     for index in 0..count {
         coins.push(deposit_from(opened.account.id, tag, index as u32)?);
@@ -102,40 +96,26 @@ fn payment(
     let outputs = vec![TransactionOutput::new(share, ScriptPublicKey::ordinary()); payees];
     let spend =
         Spend::new(&opened.account, &opened.sigscheme, Ots { public_key: opened.public_keys[1] })
-            .coins(coins);
-    Ok((spend, outputs))
+            .coins(coins)
+            .outputs(outputs)
+            .fee(FEE);
+    Ok(spend)
 }
 
-/// The transaction of `spend`, with the witness of its sigscheme open: after the outputs the spend
-/// makes, `payees`, and then what is left after the fee, back at the account's address.
-fn context(
-    opened: &Opened,
-    spend: &Spend<Ots>,
-    payees: &[TransactionOutput],
-) -> Result<TxContext<'static>> {
-    let context = TxContext::new().spend(spend)?;
-    let paying = payees.iter().fold(context, |context, payee| {
-        context.output(payee.script_public_key.clone(), payee.covenant, payee.value)
-    });
-    Ok(paying.change(opened.account.id, FEE)?)
-}
-
-/// [`context`] signed by the chain's first key, with no journal, built and run in the script
-/// engine, and the entries it spends. With `relay`, what a node's mempool would require is checked
-/// as well.
+/// The transaction of `spend` alone, signed by the chain's first key, with no journal, built and
+/// run in the script engine, and the entries it spends. With `relay`, what a node's mempool would
+/// require is checked as well.
 fn built(
     opened: &Opened,
     spend: &Spend<Ots>,
-    payees: &[TransactionOutput],
     relay: bool,
 ) -> Result<(Transaction, Vec<UtxoEntry>)> {
-    let context = context(opened, spend, payees)?;
-    let entries = context.entries();
+    let context = TxContext::new().spend(spend)?;
     let message = spend.message(&context)?;
     let signature = SigningKey::from_seed(opened.seeds[0]).sign(&message.sighash);
     let context = context.signature(spend, &signature)?;
     let tx = if relay { spend.assemble_relayable(&context)? } else { spend.assemble(&context)? };
-    Ok((tx, entries))
+    Ok((tx, spend.entries()))
 }
 
 // ---------------------------------------------------------------------------
@@ -316,7 +296,8 @@ fn token_spend(
     let spend =
         Spend::new(&opened.account, &opened.sigscheme, Ots { public_key: opened.public_keys[1] })
             .coins(coins)
-            .transfers(vec![Transfer { token: Token::reference(), inputs, outputs }]);
+            .transfers(vec![Transfer { token: Token::reference(), inputs, outputs }])
+            .fee(FEE);
     Ok((opened, spend))
 }
 
@@ -412,8 +393,8 @@ fn main() -> Result<()> {
     // outputs.
     for (index, count) in [1, 2, 4, 8, 14, 30].into_iter().enumerate() {
         let opened = open(0x20 + 8 * index as u8, RESERVE)?;
-        let (spend, outputs) = payment(&opened, 0x24 + 8 * index as u8, count, 1)?;
-        let (tx, entries) = built(&opened, &spend, &outputs, true)?;
+        let spend = payment(&opened, 0x24 + 8 * index as u8, count, 1)?;
+        let (tx, entries) = built(&opened, &spend, true)?;
         let measured = Measurement::take(&tx, &entries)?;
         println!("{}", spend_row(count, &measured));
         sizes.push((count as u64, measured.estimated_tx_bytes, measured.compute_mass));
@@ -530,7 +511,7 @@ fn main() -> Result<()> {
             with_coin,
             TOKEN_SOMPI,
         )?;
-        let (tx, entries) = built(&opened, &spend, &[], true)?;
+        let (tx, entries) = built(&opened, &spend, true)?;
         let measured = Measurement::take(&tx, &entries)?;
         println!("{}", spend_row(name, &measured));
         let first = measured.inputs - held.len();
@@ -568,7 +549,7 @@ fn main() -> Result<()> {
             true,
             sompi * KAS,
         )?;
-        let (tx, entries) = built(&opened, &spend, &[], false)?;
+        let (tx, entries) = built(&opened, &spend, false)?;
         let measured = Measurement::take(&tx, &entries)?;
         println!("{}", storage_row(sompi, &measured));
     }
@@ -584,8 +565,8 @@ fn main() -> Result<()> {
     let shapes = [(1, 1), (6, 1), (14, 1), (30, 1), (1, 5), (1, 13), (1, 29)];
     for (index, (count, payees)) in shapes.into_iter().enumerate() {
         let opened = open(0x80 + 8 * index as u8, RESERVE)?;
-        let (spend, outputs) = payment(&opened, 0x84 + 8 * index as u8, count, payees)?;
-        let (tx, entries) = built(&opened, &spend, &outputs, false)?;
+        let spend = payment(&opened, 0x84 + 8 * index as u8, count, payees)?;
+        let (tx, entries) = built(&opened, &spend, false)?;
         let measured = Measurement::take(&tx, &entries)?;
         println!(
             "| {} | {} | {} | {} | {} |",
@@ -604,8 +585,8 @@ fn main() -> Result<()> {
     println!("| ---: | ---: | ---: | ---: |");
     for (index, reserve) in [1, 2, 5, 10, 20, 50].into_iter().enumerate() {
         let opened = open(0xc0 + 8 * index as u8, reserve * KAS)?;
-        let (spend, outputs) = payment(&opened, 0xc4 + 8 * index as u8, 1, 1)?;
-        let (tx, entries) = built(&opened, &spend, &outputs, false)?;
+        let spend = payment(&opened, 0xc4 + 8 * index as u8, 1, 1)?;
+        let (tx, entries) = built(&opened, &spend, false)?;
         let measured = Measurement::take(&tx, &entries)?;
         println!("{}", storage_row(reserve, &measured));
     }

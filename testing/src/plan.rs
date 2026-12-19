@@ -10,23 +10,22 @@ use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,
     subnets::SUBNETWORK_ID_NATIVE,
-    tx::{Transaction, TransactionInput, TransactionOutpoint, TransactionOutput, UtxoEntry},
+    tx::{Transaction, TransactionInput, TransactionOutpoint, TransactionOutput},
 };
 
 use crate::tokens_created;
 
-/// A transaction made of one [`Spend`] and nothing else: the spend, the outputs the caller adds,
-/// the lock time and the order of the outputs. It derefs to the spend.
+/// A transaction made of one [`Spend`] and nothing else: the spend, the lock time and the order of
+/// the outputs. It derefs to the spend.
 ///
-/// The inputs are the spend's, in its order. The outputs are the successors of the spend, each in
-/// the order of its input, then `outputs`, then the token outputs, unless `output_order` says
-/// otherwise.
+/// The inputs are the spend's, in its order. The outputs are the spend's, in the order it lays them
+/// in: its successors, each in the order of its input, then its own outputs, then the token
+/// outputs, unless `output_order` says otherwise. The spend of a plan pays no fee of its own
+/// ([`Spend::fee`]): every output of a plan is given.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan<S: SigScheme> {
     /// The spend.
     pub spend: Spend<S>,
-    /// The outputs after the signing controller's successor, in order.
-    pub outputs: Vec<TransactionOutput>,
     /// The transaction's lock time.
     pub lock_time: u64,
     /// The order of the outputs, if not the plan's own. Empty for the plan's order. Otherwise a
@@ -36,14 +35,14 @@ pub struct Plan<S: SigScheme> {
 }
 
 impl<S: SigScheme> Plan<S> {
-    /// A transaction of `spend` alone, with no further output and lock time zero.
+    /// A transaction of `spend` alone, in the spend's order and with lock time zero.
     pub fn new(spend: Spend<S>) -> Self {
-        Self { spend, outputs: vec![], lock_time: 0, output_order: vec![] }
+        Self { spend, lock_time: 0, output_order: vec![] }
     }
 
-    /// The outputs after the signing controller's successor, in order.
+    /// The plan with other outputs of the spend's own.
     pub fn outputs(mut self, outputs: Vec<TransactionOutput>) -> Self {
-        self.outputs = outputs;
+        self.spend.outputs = outputs;
         self
     }
 
@@ -137,7 +136,7 @@ impl<S: SigScheme> Plan<S> {
     /// How many outputs the transaction has.
     pub fn output_count(&self) -> usize {
         self.first_output()
-            + self.outputs.len()
+            + self.spend.outputs.len()
             + self.spend.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>()
     }
 
@@ -154,11 +153,6 @@ impl<S: SigScheme> Plan<S> {
                 .position(|placed| *placed == at)
                 .expect("the order of the outputs holds every output"),
         }
-    }
-
-    /// The spent UTXO entries in input order.
-    pub fn entries(&self) -> Vec<UtxoEntry> {
-        self.spend.inputs().into_iter().map(|coin| coin.utxo.clone()).collect()
     }
 
     /// The transaction without witnesses, compute budgets or storage mass, laid out by hand and
@@ -184,8 +178,8 @@ impl<S: SigScheme> Plan<S> {
             self.sigscheme_index(),
         )?);
 
-        // The plan's outputs, then the token outputs of each transfer.
-        outputs.extend(self.outputs.iter().cloned());
+        // The spend's own outputs, then the token outputs of each transfer.
+        outputs.extend(spend.outputs.iter().cloned());
         let first = self.first_free() + spend.coins.len();
         outputs.extend(tokens_created(&spend.transfers, first)?);
 
@@ -242,22 +236,10 @@ impl<S: SigScheme> Plan<S> {
 
 impl<S: SigScheme> Plan<S> {
     /// The transaction as an Argent context: the spend appended to an empty context
-    /// ([`TxContextExt::spend`]), its witness open, and the plan's outputs laid in.
+    /// ([`TxContextExt::spend`]), its witness open, with the plan's lock time and its outputs in
+    /// the plan's order.
     pub fn context(&self) -> Result<TxContext<'static>> {
         let mut context = TxContext::new().lock_time(self.lock_time).spend(&self.spend)?;
-
-        // The plan's outputs, laid in after the successors.
-        let added = self
-            .outputs
-            .iter()
-            .fold(TxContext::new(), |added, output| {
-                added.output(output.script_public_key.clone(), output.covenant, output.value)
-            })
-            .outputs;
-        let at = self.first_output();
-        context.outputs.splice(at..at, added);
-
-        // Every output, in the order the plan gives.
         context.outputs = self.ordered(std::mem::take(&mut context.outputs));
         Ok(context)
     }

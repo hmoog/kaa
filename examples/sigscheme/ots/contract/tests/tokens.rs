@@ -891,7 +891,7 @@ fn the_token_keeps_its_own_rules() {
     plan.check().unwrap();
     // The token is input 3, after the coin.
     assert_refused!(
-        journal.authorize_plan(&plan),
+        journal.authorize(&plan),
         Error::Devkit(DevkitError::Builder(BuilderError::InputScript { input_index: TOKEN, .. }))
     );
     assert!(!journal.status(Some(sigscheme.state.public_key)).unwrap().bound);
@@ -1068,19 +1068,19 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     }];
 
     // One key, one message: KAS and tokens together.
-    let authorized = journal.authorize_plan(&plan).unwrap();
+    let authorized = journal.authorize(&plan).unwrap();
     authorized.transaction.assert_accepted(&plan.entries());
     assert_eq!((authorized.transaction.inputs.len(), authorized.transaction.outputs.len()), (4, 6));
     assert!(journal.status(Some(public_key)).unwrap().bound);
 
     // Asked again, also after the file was closed and opened, the journal returns the same
     // signature and the same transaction.
-    let again = journal.authorize_plan(&plan).unwrap();
+    let again = journal.authorize(&plan).unwrap();
     assert!(again.signature == authorized.signature);
     assert_eq!(again.transaction, authorized.transaction);
     drop(journal);
     let journal = Journal::open(&path).unwrap();
-    assert!(journal.authorize_plan(&plan).unwrap().signature == authorized.signature);
+    assert!(journal.authorize(&plan).unwrap().signature == authorized.signature);
 
     // The stored transaction holds the token outputs too.
     assert_eq!(journal.pending(public_key).unwrap().unwrap(), authorized.transaction);
@@ -1089,7 +1089,7 @@ fn the_journal_signs_a_spend_with_tokens_once() {
     let mut other = plan.clone();
     other.transfers[0].outputs[0].state = TokenState::key_held(&THIEF, 300);
     other.check().unwrap();
-    assert_refused!(journal.authorize_plan(&other), Error::Bound);
+    assert_refused!(journal.authorize(&other), Error::Bound);
 }
 
 // ---------------------------------------------------------------------------

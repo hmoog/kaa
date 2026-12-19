@@ -12,11 +12,13 @@
 //! payment can be sent again. And [`Journal::authorize`] runs the transaction in the script engine
 //! before it binds the key.
 //!
-//! A spend is laid into a transaction with its witness open
-//! ([`kaa_devkit_argent::TxContextExt::spend`]). [`Journal::authorize`] signs for it in memory,
-//! runs the signed transaction, and only then binds the key. [`Journal::sign`] binds the key first
-//! and runs nothing. [`Journal::sign_request`] signs again what a key is already bound to, and
-//! nothing else.
+//! The journal signs for a spend in the spend's own transaction: the spend laid into an empty
+//! context ([`kaa_devkit_argent::TxContextExt::spend`]), with nothing beside it. An input beside
+//! the spend, an ordinary coin that pays the fee say, could be spent elsewhere by its owner, and
+//! the key would stay bound to a transaction that can never confirm. [`Journal::authorize`] signs
+//! for the spend in memory, runs the signed transaction, and only then binds the key.
+//! [`Journal::sign`] binds the key first and runs nothing. [`Journal::sign_request`] signs again
+//! what a key is already bound to, and nothing else.
 //!
 //! One file is one chain, and a chain belongs to one sigscheme. The journal does not know which one
 //! that is. It signs for whichever spend presents its next public key, so give a chain's head to
@@ -167,15 +169,15 @@ impl Journal {
         }
     }
 
-    /// Sign for `spend` in the transaction `context` describes, which holds the spend with its
-    /// witness open ([`TxContextExt::spend`]), run the signed transaction, and return it with the
-    /// signature.
+    /// Sign for `spend` in its own transaction, the spend laid into an empty context
+    /// ([`TxContextExt::spend`]), run the signed transaction, and return it with the signature.
     ///
     /// The key signs in memory, after every check of the spend and the transaction
     /// ([`Spend::message`]). It is bound, and the transaction stored beside the reservation, only
     /// after the complete transaction has passed the script engine, its mass limits and the default
     /// relay fee floor. A transaction that fails leaves the key free.
-    pub fn authorize(&self, spend: &Spend<Ots>, context: TxContext<'_>) -> Result<Authorized> {
+    pub fn authorize(&self, spend: &Spend<Ots>) -> Result<Authorized> {
+        let context = TxContext::new().spend(spend)?;
         let message = spend.message(&context)?;
         let slot = self.slot(message.public_key)?;
         self.check_successor(slot, message.next_public_key)?;
@@ -190,22 +192,23 @@ impl Journal {
         Ok(Authorized { signature, transaction })
     }
 
-    /// Reserve the key for the message of `spend` in the transaction `context` describes and sign
-    /// it, after every check of the spend and the transaction ([`Spend::message`]). The unsigned
-    /// transaction is stored beside the reservation.
+    /// Reserve the key for the message of `spend` in its own transaction and sign it, after every
+    /// check of the spend and the transaction ([`Spend::message`]). The unsigned transaction is
+    /// stored beside the reservation.
     ///
     /// Signing the same message again returns the same signature. Any other message for a bound key
     /// is refused.
     ///
     /// The key is bound without the transaction being run: a spend whose transaction can never
     /// confirm uses the key up all the same.
-    pub fn sign(&self, spend: &Spend<Ots>, context: &TxContext<'_>) -> Result<Signature> {
-        let message = spend.message(context)?;
+    pub fn sign(&self, spend: &Spend<Ots>) -> Result<Signature> {
+        let context = TxContext::new().spend(spend)?;
+        let message = spend.message(&context)?;
         let slot = self.slot(message.public_key)?;
         self.check_successor(slot, message.next_public_key)?;
         self.check_order(slot)?;
         let key = self.key(slot, message.public_key)?;
-        let unsigned = spend.unsigned(context)?;
+        let unsigned = spend.unsigned(&context)?;
         self.reserve(slot, &message.sighash, &serde_json::to_vec(&unsigned)?)?;
         Ok(key.sign(&message.sighash))
     }
