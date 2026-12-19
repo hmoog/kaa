@@ -1,6 +1,6 @@
 //! The token inputs and the token outputs of the transfers of one transaction.
 
-use kaa_devkit::{
+use kaa_core_devkit::{
     Coin, Result,
     kcc20::{TokenOutput, Transfer},
 };

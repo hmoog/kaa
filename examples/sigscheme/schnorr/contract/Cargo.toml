@@ -10,7 +10,7 @@ version.workspace      = true
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
 argent-runtime.workspace       = true
-kaa-devkit.workspace           = true
+kaa-core-devkit.workspace      = true
 kaspa-consensus-core.workspace = true
 # BIP-340 signing: the caller's key signs the engine's signing hash.
 secp256k1.workspace = true

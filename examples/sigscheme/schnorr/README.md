@@ -55,12 +55,12 @@ choice of each spend, not a rule. The script does not judge `next_key`
 ## Using it
 
 The crate builds on `Spend` of
-[kaa-devkit](../../../devkit/README.md) and adds the script,
+[kaa-core-devkit](../../../core/devkit/README.md) and adds the script,
 the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` reads it after a spend. `Schnorr::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
+| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-core-devkit: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` reads it after a spend. `Schnorr::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
 
 A wallet follows this flow:
 
@@ -88,7 +88,7 @@ input before it
 ([kaa-examples-policy-recovery-contract](../../policy/recovery/README.md)).
 
 ```rust
-use kaa_devkit::{Spend, prelude::*};
+use kaa_core_devkit::{Spend, prelude::*};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 
 let state = Schnorr::of_key(&keypair);

@@ -1,8 +1,8 @@
 //! The one-time signature: WOTS+C over BLAKE3, in the format the opcode `OpWotsC` verifies.
 //!
-//! WOTS+C is the one-time signature of SPHINCS+C (<https://eprint.iacr.org/2022/778>, section 5).
-//! A signer searches for a counter that puts the digits of the signed challenge on a fixed sum, so
-//! a signature needs no checksum chains. The format is the one of `kaspa-txscript` in Rusty Kaspa's
+//! WOTS+C is the one-time signature of SPHINCS+C (<https://eprint.iacr.org/2022/778>, section 5). A
+//! signer searches for a counter that puts the digits of the signed challenge on a fixed sum, so a
+//! signature needs no checksum chains. The format is the one of `kaspa-txscript` in Rusty Kaspa's
 //! branch `pq`, its `src/opcodes/wots_c.rs`:
 //!
 //! - **Chains.** 52 chains of 31 steps over 32-byte words. A step is keyed BLAKE3 of the public
@@ -18,7 +18,7 @@
 
 use std::ops::Range;
 
-use kaa_devkit::Word;
+use kaa_core_devkit::Word;
 
 /// A one-time signature. It is valid only if the digits of its challenge sum to
 /// [`Signature::TARGET_SUM`].

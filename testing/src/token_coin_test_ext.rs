@@ -1,6 +1,6 @@
 //! The token coins of the tests.
 
-use kaa_devkit::{
+use kaa_core_devkit::{
     Coin,
     kcc20::{TokenCoin, TokenState},
 };

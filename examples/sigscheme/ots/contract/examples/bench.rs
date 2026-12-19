@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, fmt::Display};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{
+use kaa_core_devkit::{
     Coin, Live, Spend, Word,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
     prelude::*,

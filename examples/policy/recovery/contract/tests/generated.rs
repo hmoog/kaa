@@ -13,7 +13,7 @@
 use std::{fs, path::Path};
 
 use argent_runtime::Artifact;
-use kaa_devkit::Controller;
+use kaa_core_devkit::Controller;
 use kaa_examples_policy_recovery_contract::RecoveryPolicy;
 use kaa_examples_policy_recovery_testing::CONTRACTS;
 use kaa_testing::{ControllerTestExt, assert_generated_current};

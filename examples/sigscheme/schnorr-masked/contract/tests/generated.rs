@@ -7,7 +7,7 @@
 use std::{fs, path::Path};
 
 use argent_runtime::Artifact;
-use kaa_devkit::Controller;
+use kaa_core_devkit::Controller;
 use kaa_examples_sigscheme_schnorr_masked_contract::SchnorrMasked;
 use kaa_examples_sigscheme_schnorr_masked_testing::CONTRACTS;
 use kaa_testing::{ControllerTestExt, assert_generated_current};

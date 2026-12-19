@@ -1,6 +1,6 @@
 //! The token states of the tests.
 
-use kaa_devkit::{
+use kaa_core_devkit::{
     Word,
     kcc20::{Token, TokenState},
 };

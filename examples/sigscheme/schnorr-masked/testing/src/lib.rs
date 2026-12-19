@@ -8,7 +8,7 @@
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit::{Coin, Controller, Live, Result, SigScheme, Spend, TransactionExt, Word};
+use kaa_core_devkit::{Coin, Controller, Live, Result, SigScheme, Spend, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked_contract::{MaskedSignature, SchnorrMasked};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.

@@ -7,7 +7,7 @@ use crate::Journal;
 pub enum Error {
     /// What the devkit refuses.
     #[error(transparent)]
-    Devkit(kaa_devkit::Error),
+    Devkit(kaa_core_devkit::Error),
 
     /// The journal file could not be read or written.
     #[error(transparent)]
@@ -105,12 +105,12 @@ pub enum Error {
 }
 
 /// What the devkit refuses, and what this crate refused inside it as itself.
-impl From<kaa_devkit::Error> for Error {
-    fn from(error: kaa_devkit::Error) -> Self {
+impl From<kaa_core_devkit::Error> for Error {
+    fn from(error: kaa_core_devkit::Error) -> Self {
         match error {
-            kaa_devkit::Error::Controller(own) => match own.downcast::<Self>() {
+            kaa_core_devkit::Error::Controller(own) => match own.downcast::<Self>() {
                 Ok(own) => *own,
-                Err(other) => Self::Devkit(kaa_devkit::Error::Controller(other)),
+                Err(other) => Self::Devkit(kaa_core_devkit::Error::Controller(other)),
             },
             error => Self::Devkit(error),
         }
@@ -119,7 +119,7 @@ impl From<kaa_devkit::Error> for Error {
 
 /// A refusal of this crate is one of a controller's own library, and what the devkit refused inside
 /// it stays the devkit's.
-impl From<Error> for kaa_devkit::Error {
+impl From<Error> for kaa_core_devkit::Error {
     fn from(error: Error) -> Self {
         match error {
             Error::Devkit(error) => error,

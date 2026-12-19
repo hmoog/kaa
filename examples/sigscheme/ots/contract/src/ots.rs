@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit::{Controller, Result, SigScheme, Spend, Word, kcc20::Transfer};
+use kaa_core_devkit::{Controller, Result, SigScheme, Spend, Word, kcc20::Transfer};
 use kaspa_consensus_core::Hash;
 
 use crate::{Error, Signature, Signer, SigningRequest};

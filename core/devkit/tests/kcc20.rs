@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep, Address, RedeemScript};
-use kaa_devkit::{
+use kaa_core_devkit::{
     AddressExt, Coin, Controller, Live, P2sh, TxContextExt,
     kcc20::{Error, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
@@ -80,7 +80,10 @@ impl Scene {
     }
 
     /// The same layout with nothing checked first.
-    fn laid_out(&self, tokens: &Transfer) -> kaa_devkit::Result<(Transaction, Vec<UtxoEntry>)> {
+    fn laid_out(
+        &self,
+        tokens: &Transfer,
+    ) -> kaa_core_devkit::Result<(Transaction, Vec<UtxoEntry>)> {
         let back = change_at(self.id(), left_over(tokens));
         let coins = std::slice::from_ref(&self.coin);
         try_token_spend(
@@ -102,9 +105,9 @@ impl Scene {
 
 /// Why the token code refused a call.
 #[track_caller]
-fn token_refusal<T>(result: kaa_devkit::Result<T>) -> Error {
+fn token_refusal<T>(result: kaa_core_devkit::Result<T>) -> Error {
     match result {
-        Err(kaa_devkit::Error::Token(refusal)) => refusal,
+        Err(kaa_core_devkit::Error::Token(refusal)) => refusal,
         Err(other) => panic!("refused, and not by the token code: {other}"),
         Ok(_) => panic!("accepted, where the token code was to refuse"),
     }
@@ -179,7 +182,7 @@ fn the_token_is_the_published_reference_program() {
     // format never reaches the chain and a script does, which is why the source is compiled again
     // and the scripts are what is compared.
     let error = Token::load(&Token::configuration()).err().unwrap();
-    assert!(matches!(&error, kaa_devkit::Error::Json(json) if json.is_data()), "{error}");
+    assert!(matches!(&error, kaa_core_devkit::Error::Json(json) if json.is_data()), "{error}");
 
     // A source that compiles to anything else is not that token.
     let directory = tempfile::tempdir().unwrap();
@@ -602,7 +605,7 @@ fn several_token_outputs_merge_in_one_transaction() {
     assert!(
         matches!(
             error,
-            kaa_devkit::Error::Builder(
+            kaa_core_devkit::Error::Builder(
                 argent_runtime::BuilderError::LeaderActorInputCardinalityMismatch {
                     maximum: 3,
                     found: 4,

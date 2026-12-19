@@ -32,7 +32,7 @@
 mod keys;
 
 use kaa_core_account::{Account, AccountOperation::Keep, Address};
-use kaa_devkit::{
+use kaa_core_devkit::{
     AddressExt, Coin, Controller, Error as DevkitError, Live, P2sh, PolicyCall, Spend,
 };
 use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryCall, RecoveryPolicy};
@@ -520,7 +520,7 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
     // itself. So this crate's library makes a policy only of a controller that is the live output
     // it claims to be, and no repair whose names could not open its paths for their controllers
     // alone.
-    use kaa_devkit::Error::{WrongCovenant, WrongState};
+    use kaa_core_devkit::Error::{WrongCovenant, WrongState};
     let scene = pair(0x18);
     let controller = &scene.controller;
     let other = Keys::open(0xb8);

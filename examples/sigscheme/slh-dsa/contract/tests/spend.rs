@@ -7,7 +7,7 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::Address;
-use kaa_devkit::{AddressExt, Coin, Controller, Live, Spend, Word};
+use kaa_core_devkit::{AddressExt, Coin, Controller, Live, Spend, Word};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 use kaa_examples_sigscheme_slh_dsa_testing::*;
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput};

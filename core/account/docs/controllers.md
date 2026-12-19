@@ -10,13 +10,15 @@ controller: what a controller may rely on, what it owes, what it
 decides, the conventions between crates, and how to build and test one
 with this crate.
 
-The examples are [kaa-examples-sigscheme-ots-contract](../../../examples/sigscheme/ots/README.md),
+The examples are
+[kaa-examples-sigscheme-ots-contract](../../../examples/sigscheme/ots/README.md),
 [kaa-examples-sigscheme-schnorr-contract](../../../examples/sigscheme/schnorr/README.md),
 [kaa-examples-sigscheme-schnorr-masked-contract](../../../examples/sigscheme/schnorr-masked/README.md),
 [kaa-examples-sigscheme-slh-dsa-contract](../../../examples/sigscheme/slh-dsa/README.md),
-and [kaa-examples-policy-recovery-contract](../../../examples/policy/recovery/README.md). No library among
-them depends on another: only their tests and the recovery policy's
-example combine them.
+and
+[kaa-examples-policy-recovery-contract](../../../examples/policy/recovery/README.md).
+No library among them depends on another: only their tests and the
+recovery policy's example combine them.
 
 ## What a controller may rely on
 
@@ -101,12 +103,12 @@ The signed message also fixes three things:
 Tokens need nothing more. A token's new owner is in the script of its
 output, so a controller that authenticates every output has fixed who
 gets which tokens. A token input is a script, so the rule that admits
-only key-locked inputs beyond the signed part refuses it, as it refuses a
-coin. Two things belong in a controller's library, not its script: a
+only key-locked inputs beyond the signed part refuses it, as it refuses
+a coin. Two things belong in a controller's library, not its script: a
 sigscheme whose keys sign once refuses token inputs that are open to
-borrowed receive ([tokens.md](../../../devkit/docs/tokens.md#receiving)), and a controller
-with bounds on inputs and outputs counts the token inputs and outputs
-against them.
+borrowed receive ([tokens.md](../../devkit/docs/tokens.md#receiving)),
+and a controller with bounds on inputs and outputs counts the token
+inputs and outputs against them.
 
 ### 2. It takes the reference to its caller and says which callers it answers
 
@@ -313,7 +315,7 @@ can end the account the same way, and that is the point of closing.
 ## Building one with the devkit
 
 A controller's crate depends on `kaa-core-account` and
-[kaa-devkit](../../../devkit/README.md), and ships its own
+[kaa-core-devkit](../../devkit/README.md), and ships its own
 app compiled: the artifact the Argent compiler writes for its sources,
 checked in beside them. The scripts in it are what every output of the
 controller is locked to, so they are the same bytes wherever the crate
@@ -323,8 +325,8 @@ An actor is named `<app in snake case>::<Actor>` (`Controller::ACTOR`), and `Con
 
 | To | Use |
 | --- | --- |
-| Describe the controller | Implement `Controller` for what it holds: its actor, its compiled app (`ARTIFACT`, the artifact the crate checks in), and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-devkit, with `check` and `successor`. |
-| Refuse for a reason of its own | An error type of the crate, which `Error::controller` of kaa-devkit takes. The devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back to a caller as the crate's type. |
+| Describe the controller | Implement `Controller` for what it holds: its actor, its compiled app (`ARTIFACT`, the artifact the crate checks in), and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-core-devkit, with `check` and `successor`. |
+| Refuse for a reason of its own | An error type of the crate, which `Error::controller` of kaa-core-devkit takes. The devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back to a caller as the crate's type. |
 | Open and verify it | `Controller::genesis` and `Controller::verify_genesis` |
 | Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the caller reference, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, `TxContextExt::spend` lays it into a transaction, and `Spend::message` runs every check on that transaction before the key signs. |
 | Stand on the path, as a policy | Implement `Policy`: a `Call` type for the ways through its script, and for each the `entry`, its `arguments` after the caller reference, the `next_state`, the controller it `asks` and whether it `answers_change`, and the controllers a state `names`. `Live::call` then gives a `PolicyCall` for a spend's path: it checks the live output and the state it holds afterwards, encodes the witness and works out whether the policy is changed. |
@@ -335,15 +337,16 @@ An actor is named `<app in snake case>::<Actor>` (`Controller::ACTOR`), and `Con
 | Add coins and tokens | `AddressExt::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `TransactionExt::execute`, and `Spend::assemble_relayable` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
-| Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit |
+| Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-core-devkit |
 | Keep the shipped app what the compiler writes for the sources, in a test | `assert_generated_current` of kaa-testing |
 
 ## Testing one
 
 The tests of this crate use an open controller,
-[`contracts/open.ag`](../../../testing/contracts/open.ag) of kaa-testing, which checks
-nothing. Whatever holds with it is the framework's. Everything else is
-the controller's, and needs tests of its own:
+[`contracts/open.ag`](../../../testing/contracts/open.ag) of
+kaa-testing, which checks nothing. Whatever holds with it is the
+framework's. Everything else is the controller's, and needs tests of its
+own:
 
 - **Tamper tests.** Take a validly signed transaction and change one
   thing: an amount, a payee, an added input or output, the account's

@@ -72,7 +72,7 @@ Anyone pays the address with any wallet. A payment creates a coin and
 touches nothing of the account, so payments never wait for each other
 and nothing has to be collected later. Details:
 [the address](core/account/README.md#the-address) and
-[tokens](devkit/docs/tokens.md).
+[tokens](core/devkit/docs/tokens.md).
 
 ### The account requires its controller
 
@@ -333,28 +333,29 @@ when the opcodes of the hash-based sigschemes reach a release of Kaspa.
 
 ## This repository
 
-The framework is `core/` and `devkit/`: the core is what runs on chain,
-and the devkit is what wallets and controllers build with. Each crate is
-`kaa-` and its folder path.
+The framework is `core/`: the account and the transaction scripts it
+is written in, which are what runs on chain, and the devkit, which is
+what wallets and controllers build with. Each crate is `kaa-` and its
+folder path.
 
 | Folder | Crate | What it is |
 | --- | --- | --- |
 | [`core/account`](core/account/README.md) | `kaa-core-account` | The account script and the address script, `Account` and `Address`, without `std`, for a zkVM too. |
 | [`core/txscript`](core/txscript/README.md) | `kaa-core-txscript` | Kaspa's transaction scripts, written without `std`: the opcodes, an assembler that writes script code out at compile time, in which the account is written, and pay to script hash. |
-| [`devkit`](devkit/README.md) | `kaa-devkit` | What a wallet holds of an account and checks before it signs, and what wallets and controllers build transactions with, on the Argent runtime. |
+| [`core/devkit`](core/devkit/README.md) | `kaa-core-devkit` | What a wallet holds of an account and checks before it signs, and what wallets and controllers build transactions with, on the Argent runtime. |
 | `examples/` | `kaa-examples-…` | The [examples](#examples), built on the framework. |
 | [`testing`](testing/README.md) | `kaa-testing` | What the tests, walkthroughs and benchmarks share. |
 | `upstream/` | | Argent and the KCC-20 reference token, as submodules. |
 | [`docs/`](docs/README.md) | | Building, the README figures, and the tools that write figures and check the documents. |
 
 In every crate each type has a file of its own, named after it:
-`Live` is in `devkit/src/live.rs`.
+`Live` is in `core/devkit/src/live.rs`.
 
 An example is a folder of crates: `contract/` holds the script and its
 library, `testing/` holds what its tests share, and `wallet/` holds the
 keys of a sigscheme whose wallet has to keep a record of them, which
 only the one-time-signature sigscheme asks for. The library of every
-example depends on `kaa-core-account` and `kaa-devkit`,
+example depends on `kaa-core-account` and `kaa-core-devkit`,
 and on no other example, and no crate of the
 framework depends on an example. What the tests of every crate share is
 in `kaa-testing`, which knows no example. The `testing/` crate of an

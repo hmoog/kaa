@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 
 use argent_runtime::ArtifactValue;
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit::{
+use kaa_core_devkit::{
     AccountExt, Coin, Controller, Error as DevkitError, Live, P2sh, Policy, PolicyCall,
 };
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy};
@@ -311,9 +311,9 @@ fn wherever_the_inputs_stand_the_key_chain_of_a_lower_level_pays_and_changes_not
 // One key chain behind two recovery policies
 // ---------------------------------------------------------------------------
 
-/// An account dressed up as a policy: what a caller who does not name an account would write to
-/// put it in a transaction. Its script is the account's, and its one way through is the account's
-/// own witness, which leaves it holding another account.
+/// An account dressed up as a policy: what a caller who does not name an account would write to put
+/// it in a transaction. Its script is the account's, and its one way through is the account's own
+/// witness, which leaves it holding another account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Disguised(Account);
 
@@ -322,7 +322,7 @@ impl Controller for Disguised {
         BTreeMap::new()
     }
 
-    fn script_public_key(&self) -> kaa_devkit::Result<ScriptPublicKey> {
+    fn script_public_key(&self) -> kaa_core_devkit::Result<ScriptPublicKey> {
         Ok(self.0.script_public_key())
     }
 
@@ -330,7 +330,7 @@ impl Controller for Disguised {
         &self,
         _entry: &str,
         args: &[ArtifactValue],
-    ) -> kaa_devkit::Result<Vec<u8>> {
+    ) -> kaa_core_devkit::Result<Vec<u8>> {
         // An account's witness starts with no caller reference: all of it is the rest.
         match args {
             [ArtifactValue::Bytes(witness)] => Ok(witness.clone()),
@@ -347,7 +347,7 @@ impl Policy for Disguised {
         ""
     }
 
-    fn arguments(&self, next: &Account) -> kaa_devkit::Result<Vec<ArtifactValue>> {
+    fn arguments(&self, next: &Account) -> kaa_core_devkit::Result<Vec<ArtifactValue>> {
         let witness = self.0.signature_script(ChangeController(next.controller));
         Ok(vec![ArtifactValue::Bytes(witness.to_vec())])
     }
@@ -356,7 +356,7 @@ impl Policy for Disguised {
         Self(*next)
     }
 
-    fn asks(&self, next: &Account) -> kaa_devkit::Result<Hash> {
+    fn asks(&self, next: &Account) -> kaa_core_devkit::Result<Hash> {
         Ok(next.controller)
     }
 

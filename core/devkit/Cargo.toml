@@ -2,7 +2,7 @@
 description            = "Experimental devkit for kaa-core-account: what a wallet holds of an account and checks before it signs, and the transactions of accounts, controllers, policies and tokens, built with the Argent runtime"
 edition.workspace      = true
 license.workspace      = true
-name                   = "kaa-devkit"
+name                   = "kaa-core-devkit"
 publish.workspace      = true
 rust-version.workspace = true
 version.workspace      = true

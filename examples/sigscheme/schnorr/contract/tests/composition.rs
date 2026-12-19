@@ -17,7 +17,7 @@
 //! execution, not acceptance by a node. Every key is a public test value.
 
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit::{Coin, Error as DevkitError, Live, Spend};
+use kaa_core_devkit::{Coin, Error as DevkitError, Live, Spend};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 use kaa_examples_sigscheme_schnorr_testing::*;

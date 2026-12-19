@@ -13,12 +13,12 @@
 //! before it binds the key.
 //!
 //! The journal signs for a spend in the spend's own transaction: the spend laid into an empty
-//! context ([`kaa_devkit::TxContextExt::spend`]), with nothing beside it. An input beside
-//! the spend, an ordinary coin that pays the fee say, could be spent elsewhere by its owner, and
-//! the key would stay bound to a transaction that can never confirm. [`Journal::authorize`] signs
-//! for the spend in memory, runs the signed transaction, and only then binds the key.
-//! [`Journal::sign`] binds the key first and runs nothing. [`Journal::sign_request`] signs again
-//! what a key is already bound to, and nothing else.
+//! context ([`kaa_core_devkit::TxContextExt::spend`]), with nothing beside it. An input beside the
+//! spend, an ordinary coin that pays the fee say, could be spent elsewhere by its owner, and the
+//! key would stay bound to a transaction that can never confirm. [`Journal::authorize`] signs for
+//! the spend in memory, runs the signed transaction, and only then binds the key. [`Journal::sign`]
+//! binds the key first and runs nothing. [`Journal::sign_request`] signs again what a key is
+//! already bound to, and nothing else.
 //!
 //! One file is one chain, and a chain belongs to one sigscheme. The journal does not know which one
 //! that is. It signs for whichever spend presents its next public key, so give a chain's head to
@@ -78,7 +78,7 @@ use std::{
 };
 
 use argent_runtime::TxContext;
-use kaa_devkit::{Spend, TxContextExt, Word};
+use kaa_core_devkit::{Spend, TxContextExt, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature, Signer, SigningRequest};
 use kaspa_consensus_core::tx::Transaction;
 
@@ -514,7 +514,7 @@ impl Journal {
 
 /// The journal signs a spend of the sigscheme: [`Journal::sign_request`].
 impl Signer for Journal {
-    fn sign(&self, request: &SigningRequest) -> kaa_devkit::Result<Signature> {
+    fn sign(&self, request: &SigningRequest) -> kaa_core_devkit::Result<Signature> {
         Ok(self.sign_request(request)?)
     }
 }

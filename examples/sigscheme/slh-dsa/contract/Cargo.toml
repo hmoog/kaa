@@ -9,8 +9,8 @@ version.workspace      = true
 
 # Versions and paths are the workspace's: see the manifest at the root.
 [dependencies]
-argent-runtime.workspace = true
-kaa-devkit.workspace     = true
+argent-runtime.workspace  = true
+kaa-core-devkit.workspace = true
 # SLH-DSA signing: the caller's key signs the engine's signing hash.
 slh-dsa.workspace = true
 

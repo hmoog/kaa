@@ -1,6 +1,6 @@
 //! The token outputs of the tests.
 
-use kaa_devkit::kcc20::{TokenOutput, TokenState};
+use kaa_core_devkit::kcc20::{TokenOutput, TokenState};
 
 use crate::KAS;
 

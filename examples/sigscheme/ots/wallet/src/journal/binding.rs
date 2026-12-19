@@ -1,6 +1,6 @@
 //! One record of the journal: a slot bound to a message.
 
-use kaa_devkit::Word;
+use kaa_core_devkit::Word;
 
 /// What a slot is bound to once its signature may have left the process.
 #[derive(Clone, PartialEq, Eq)]

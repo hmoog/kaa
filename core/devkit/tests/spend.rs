@@ -11,7 +11,7 @@
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{
+use kaa_core_devkit::{
     AddressExt, Coin, Error, Live, P2sh, Spend, TransactionExt, TxContextExt,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
