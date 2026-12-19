@@ -6,13 +6,13 @@
 //! holds the key the witness names: another key, or the same one.
 //!
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
-//! it directly, or a policy does. A [`kaa_devkit::Spend`] takes the policies between the
-//! account and this sigscheme as a path of [`kaa_devkit::Policy`]s, which the crate of each
+//! it directly, or a policy does. A [`kaa_core_devkit::Spend`] takes the policies between the
+//! account and this sigscheme as a path of [`kaa_core_devkit::Policy`]s, which the crate of each
 //! makes.
 //!
 //! This crate holds the script, what its output holds, and what this controller adds to a
-//! [`kaa_devkit::Spend`] ([`kaa_devkit::SigScheme`]), the signature included. Keys
-//! come from the caller.
+//! [`kaa_core_devkit::Spend`] ([`kaa_core_devkit::SigScheme`]), the signature included. Keys come
+//! from the caller.
 //!
 //! Experimental research code. See `README.md`.
 

@@ -7,7 +7,7 @@
 //! This runs the script engine locally with covenant rules on. It is not acceptance by a node.
 
 use kaa_core_account::AccountOperation::{ChangeController, Close};
-use kaa_devkit::{Coin, Live};
+use kaa_core_devkit::{Coin, Live};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,

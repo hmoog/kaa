@@ -177,7 +177,7 @@ The policy finds the controller it asks by covenant ID, and its caller
 finds the policy the same way. Each successor is the one output bound to
 its input, and outputs stand in any order the caller gives.
 
-**In a payment**, as `Spend` of kaa-devkit lays it into an empty
+**In a payment**, as `Spend` of kaa-core-devkit lays it into an empty
 transaction:
 
 | Input | What stands there | Its witness starts with | Comes back |

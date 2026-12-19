@@ -4,7 +4,7 @@ use std::ops::{Deref, DerefMut};
 
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, AccountOperation};
-use kaa_devkit::{
+use kaa_core_devkit::{
     Coin, Live, PolicyCall, Result, SigScheme, Spend, TransactionExt, TxContextExt, Word,
     kcc20::Transfer,
 };

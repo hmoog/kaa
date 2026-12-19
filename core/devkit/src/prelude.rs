@@ -1,4 +1,4 @@
-//! The devkit's traits in one import: `use kaa_devkit::prelude::*;`.
+//! The devkit's traits in one import: `use kaa_core_devkit::prelude::*;`.
 //!
 //! The extension traits give the devkit's methods to types of kaa-core-account, Rusty Kaspa and
 //! Argent. [`Controller`], [`SigScheme`] and [`Policy`] are what a controller's crate implements,

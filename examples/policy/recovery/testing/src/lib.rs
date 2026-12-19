@@ -19,7 +19,7 @@
 
 use argent_runtime::{Artifact, InputSigScript};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit::{Coin, Controller, Live, TransactionExt};
+use kaa_core_devkit::{Coin, Controller, Live, TransactionExt};
 use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy};
 use kaa_testing::open::{OpenController, controller_output};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
@@ -51,7 +51,7 @@ pub fn open_policy(tag: u8, spend: Hash, recovery: Recovery) -> Live<RecoveryPol
 /// What the recovery policy's library refused a call with. Panics if the call was accepted, and if
 /// another library refused it.
 #[track_caller]
-pub fn own_refusal<T>(result: kaa_devkit::Result<T>) -> Error {
+pub fn own_refusal<T>(result: kaa_core_devkit::Result<T>) -> Error {
     match result {
         Err(error) => match error.controller_ref() {
             Some(own) => *own,

@@ -14,7 +14,7 @@ use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Close, Keep},
 };
-use kaa_devkit::{Coin, Controller, Error, Live, TransactionExt, TxContextExt};
+use kaa_core_devkit::{Coin, Controller, Error, Live, TransactionExt, TxContextExt};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,

@@ -13,17 +13,18 @@ of KCC-2, and one of them is a covenant ID: the token moves only in a
 transaction with an input of that covenant. The account ID is a covenant
 ID, so an account is such an owner as it is. The token knows nothing
 about accounts, and the account's two scripts know nothing about tokens:
-tokens are library code only, in kaa-devkit
+tokens are library code only, in kaa-core-devkit
 ([`src/kcc20.rs`](../src/kcc20.rs)).
 
 The token checks no signature for the account. It asks for the account,
 the account asks for its controller, and the controller authenticates
 every output, token outputs included
-([controllers.md](../../core/account/docs/controllers.md#1-it-authenticates-everything-the-transaction-does-with-what-the-account-holds)).
+([controllers.md](../../account/docs/controllers.md#1-it-authenticates-everything-the-transaction-does-with-what-the-account-holds)).
 KCC-2 asks the same of an owner that is a covenant: "participation is
 only the minimum approval condition".
 
-![A transaction of an account that moves KAS and KCC-20 tokens, and which script checks what](../../core/account/docs/images/tokens.svg)
+![A transaction of an account that moves KAS and KCC-20 tokens, and
+which script checks what](../../account/docs/images/tokens.svg)
 
 ## Two owner forms
 
@@ -125,8 +126,8 @@ pinned Argent does not read the reference token's.
 
 A token's script runs only in the token's own inputs. Nothing the
 account holds asks a token for anything. So, by reasoning
-([security.md](../../core/account/docs/security.md#not-verified)), a token program can make its
-own tokens unmovable, and nothing else.
+([security.md](../../account/docs/security.md#not-verified)), a token
+program can make its own tokens unmovable, and nothing else.
 
 ## What it costs
 

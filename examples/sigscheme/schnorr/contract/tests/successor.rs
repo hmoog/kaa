@@ -10,7 +10,7 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::AccountOperation::Keep;
-use kaa_devkit::{Coin, Controller, Error as DevkitError, Word};
+use kaa_core_devkit::{Coin, Controller, Error as DevkitError, Word};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 use kaa_examples_sigscheme_schnorr_testing::*;
 use kaspa_consensus_core::tx::{Transaction, UtxoEntry};

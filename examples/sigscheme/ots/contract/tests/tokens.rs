@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use argent_runtime::{BuilderError, InputSigScript};
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{
+use kaa_core_devkit::{
     AddressExt, Coin, Error as DevkitError, Live, P2sh,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };

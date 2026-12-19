@@ -1,4 +1,4 @@
-//! kaa-devkit: what a wallet holds of a KAA account and checks before it signs, and the
+//! kaa-core-devkit: what a wallet holds of a KAA account and checks before it signs, and the
 //! transactions of an account and its controllers, built with the Argent runtime.
 //!
 //! The account's two scripts, the account's own and its address's, are the crate

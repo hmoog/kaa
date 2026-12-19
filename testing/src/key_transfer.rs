@@ -1,7 +1,7 @@
 //! An ordinary KCC-20 transfer by a key holder.
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args};
-use kaa_devkit::{
+use kaa_core_devkit::{
     Coin,
     kcc20::{Token, TokenCoin, TokenOutput, Transfer},
 };

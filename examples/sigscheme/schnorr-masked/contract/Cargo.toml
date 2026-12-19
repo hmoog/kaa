@@ -12,7 +12,7 @@ version.workspace      = true
 argent-runtime.workspace = true
 # The commitment to a key: see src/schnorr_masked.rs.
 blake3.workspace               = true
-kaa-devkit.workspace           = true
+kaa-core-devkit.workspace      = true
 kaspa-consensus-core.workspace = true
 # BIP-340 signatures over the engine's signing hash: see src/schnorr_masked.rs.
 secp256k1.workspace = true

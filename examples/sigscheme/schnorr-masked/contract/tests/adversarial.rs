@@ -11,7 +11,7 @@
 //! engine. Nothing is submitted anywhere.
 
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit::{AccountExt, Coin, TransactionExt, Word};
+use kaa_core_devkit::{AccountExt, Coin, TransactionExt, Word};
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
 use kaspa_consensus_core::{
     hashing::{

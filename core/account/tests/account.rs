@@ -8,7 +8,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Close, Keep},
     Address, CallerRef,
 };
-use kaa_devkit::{AccountExt, AddressExt, Coin, P2sh};
+use kaa_core_devkit::{AccountExt, AddressExt, Coin, P2sh};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,

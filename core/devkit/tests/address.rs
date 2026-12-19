@@ -10,7 +10,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
     Address,
 };
-use kaa_devkit::{AddressExt, Coin, Error, P2sh};
+use kaa_core_devkit::{AddressExt, Coin, Error, P2sh};
 use kaa_testing::{open::*, *};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{

@@ -6,7 +6,7 @@
 
 use argent_runtime::{ArgValue, Artifact, ArtifactValue, args};
 use kaa_core_account::{Account, AccountOperation, CallerRef};
-use kaa_devkit::{
+use kaa_core_devkit::{
     ArtifactExt, Coin, Controller, Live, P2sh, Result, Spend, TransactionExt, Word,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };

@@ -16,7 +16,7 @@
 
 use argent_runtime::{ArtifactValue, state};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit::{ArtifactExt, Coin, Controller, Error as DevkitError, Live, P2sh, Word};
+use kaa_core_devkit::{ArtifactExt, Coin, Controller, Error as DevkitError, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_testing::*;
 use kaspa_consensus_core::tx::{
@@ -83,7 +83,7 @@ impl Signer {
 }
 
 /// An account that names a fresh controller of its own, and one coin of 10 KAS.
-fn opened(tag: u8) -> (Live<Account>, Signer, kaa_devkit::Coin) {
+fn opened(tag: u8) -> (Live<Account>, Signer, kaa_core_devkit::Coin) {
     let chain = Chain::new(tag, 2);
     let (account, controller) = open_account(tag, chain.head());
     let coin = deposit(account.id, tag, 10 * KAS);
@@ -102,7 +102,7 @@ fn kept(account: &Live<Account>, at: usize) -> (Input, TransactionOutput) {
 }
 
 /// The coin of `account`, paid out in full less the fee.
-fn paid(account: &Live<Account>, coin: &kaa_devkit::Coin) -> (Input, TransactionOutput) {
+fn paid(account: &Live<Account>, coin: &kaa_core_devkit::Coin) -> (Input, TransactionOutput) {
     (
         Input::address(account.id, coin.clone()),
         TransactionOutput::new(coin.utxo.amount - FEE, ScriptPublicKey::other()),

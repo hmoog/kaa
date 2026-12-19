@@ -11,13 +11,13 @@
 //! that protects and what it does not. No claim of post-quantum security is made.
 //!
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
-//! it directly, or a policy does. A [`kaa_devkit::Spend`] takes the policies between the
-//! account and this sigscheme as a path of [`kaa_devkit::Policy`]s, which the crate of each
+//! it directly, or a policy does. A [`kaa_core_devkit::Spend`] takes the policies between the
+//! account and this sigscheme as a path of [`kaa_core_devkit::Policy`]s, which the crate of each
 //! makes.
 //!
 //! This crate holds the script, the commitment and the signature ([`MaskedSignature`]), and what
-//! this controller adds to a [`kaa_devkit::Spend`] ([`kaa_devkit::SigScheme`]). Keys
-//! come from the caller. A commitment the library refuses, it refuses with an [`Error`].
+//! this controller adds to a [`kaa_core_devkit::Spend`] ([`kaa_core_devkit::SigScheme`]). Keys come
+//! from the caller. A commitment the library refuses, it refuses with an [`Error`].
 //!
 //! Experimental research code. See `README.md`.
 

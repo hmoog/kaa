@@ -9,7 +9,7 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{AccountExt, AddressExt, Coin};
+use kaa_core_devkit::{AccountExt, AddressExt, Coin};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{Hash, tx::Transaction};
 
@@ -94,8 +94,8 @@ fn genesis_verification_rejects_wrong_state_and_ambiguous_lineages() {
 
 #[test]
 fn the_scripts_take_zero_and_the_wallet_layer_refuses_it() {
-    // kaa-core-account writes any covenant ID, as the scripts take any. kaa-devkit, the
-    // wallet layer, refuses zero as a controller and as an account ID.
+    // kaa-core-account writes any covenant ID, as the scripts take any. kaa-core-devkit, the wallet
+    // layer, refuses zero as a controller and as an account ID.
     assert_eq!(Account::new(Hash::default()), Account::default());
     assert_eq!(Address::new(Hash::default()), Address::default());
     assert!(Account::try_new(Hash::default()).is_err());

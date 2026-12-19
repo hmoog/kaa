@@ -17,7 +17,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
     CallerRef,
 };
-use kaa_devkit::{Coin, Error as DevkitError, Live, PolicyCall, Spend, TransactionExt};
+use kaa_core_devkit::{Coin, Error as DevkitError, Live, PolicyCall, Spend, TransactionExt};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_sigscheme_schnorr_masked_contract::SchnorrMasked;
 use kaa_examples_sigscheme_schnorr_masked_testing::*;

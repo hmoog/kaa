@@ -116,15 +116,15 @@ repair does not change.
 ## Using it
 
 A signing library signs every transaction through `Spend` of
-[kaa-devkit](../../../devkit/README.md), and this crate hands the
-recovery policy to that spend as a `PolicyCall`: a live policy, taken
-through one of its two paths.
+[kaa-core-devkit](../../../core/devkit/README.md), and this crate hands
+the recovery policy to that spend as a `PolicyCall`: a live policy,
+taken through one of its two paths.
 
 | Item | What it is |
 | --- | --- |
-| `RecoveryPolicy`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `RecoveryPolicy` is a `Controller` of kaa-devkit: `RecoveryPolicy::genesis` builds its opening, and `RecoveryPolicy::verify_genesis` checks one and gives its output, a `Live<RecoveryPolicy>`, whose `successor` finds it in a transaction that spent it. `RecoveryPolicy::app` is the compiled script the crate ships: the app its opening is built with and its scripts are taken from. `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
-| `RecoveryCall` | One of the policy's two paths, which `Live::call` of kaa-devkit takes a live recovery policy through. `RecoveryCall::Spend` is its spend path: for a payment by its spend controller. `RecoveryCall::Recover(names)` is its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. `RecoveryPolicy` implements `Policy` of kaa-devkit for them: what each path asks, answers and leaves the policy holding. |
-| `Error` | Why the library refuses the names a policy holds, or its recovery path. The devkit carries it as `Error::Controller` of kaa-devkit, whose `controller_ref` gives it back. |
+| `RecoveryPolicy`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `RecoveryPolicy` is a `Controller` of kaa-core-devkit: `RecoveryPolicy::genesis` builds its opening, and `RecoveryPolicy::verify_genesis` checks one and gives its output, a `Live<RecoveryPolicy>`, whose `successor` finds it in a transaction that spent it. `RecoveryPolicy::app` is the compiled script the crate ships: the app its opening is built with and its scripts are taken from. `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
+| `RecoveryCall` | One of the policy's two paths, which `Live::call` of kaa-core-devkit takes a live recovery policy through. `RecoveryCall::Spend` is its spend path: for a payment by its spend controller. `RecoveryCall::Recover(names)` is its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. `RecoveryPolicy` implements `Policy` of kaa-core-devkit for them: what each path asks, answers and leaves the policy holding. |
+| `Error` | Why the library refuses the names a policy holds, or its recovery path. The devkit carries it as `Error::Controller` of kaa-core-devkit, whose `controller_ref` gives it back. |
 
 1. **Open.** Open the controllers it names first, since it holds their
    IDs. Then open the recovery policy and verify the opening. An account

@@ -19,7 +19,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
     Address,
 };
-use kaa_devkit::{AccountExt, AddressExt, Coin, Controller, Live, P2sh, Word};
+use kaa_core_devkit::{AccountExt, AddressExt, Coin, Controller, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_testing::*;
 use kaspa_consensus_core::{

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, IntoArtifactValue, state};
 use kaa_core_account::CallerRef;
-use kaa_devkit::{Controller, Policy, Result};
+use kaa_core_devkit::{Controller, Policy, Result};
 use kaspa_consensus_core::Hash;
 
 use crate::{Error, Recovery, RecoveryCall};

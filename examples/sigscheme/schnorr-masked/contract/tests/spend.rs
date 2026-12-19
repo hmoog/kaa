@@ -9,7 +9,7 @@ use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use kaa_core_account::{Account, AccountOperation::Keep, Address};
-use kaa_devkit::{
+use kaa_core_devkit::{
     AccountExt, AddressExt, ArtifactExt, Coin, Controller, Error as DevkitError, Live, P2sh,
     TransactionExt, Word,
 };

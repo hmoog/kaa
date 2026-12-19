@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{Artifact, ArtifactValue, TxBuilder, TxContext};
-use kaa_devkit::{Controller, Result, TxContextExt};
+use kaa_core_devkit::{Controller, Result, TxContextExt};
 use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction};
 
 use crate::open::OpenController;

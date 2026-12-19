@@ -33,8 +33,8 @@ if [ "$#" -gt 0 ]; then
   files=("$@")
 else
   mapfile -t files < <(git ls-files \
-    'core/*.rs' 'devkit/*.rs' 'examples/*.rs' 'testing/*.rs' \
-    'core/*.ag' 'devkit/*.ag' 'examples/*.ag' 'testing/*.ag')
+    'core/*.rs' 'examples/*.rs' 'testing/*.rs' \
+    'core/*.ag' 'examples/*.ag' 'testing/*.ag')
 fi
 
 read -r -d '' REFLOW <<'PY' || true

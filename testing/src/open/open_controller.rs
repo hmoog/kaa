@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, EntryCall, args, state};
 use kaa_core_account::CallerRef;
-use kaa_devkit::{ArtifactExt, Controller, Live, Policy, Result, SigScheme, Spend, Word};
+use kaa_core_devkit::{ArtifactExt, Controller, Live, Policy, Result, SigScheme, Spend, Word};
 use kaspa_consensus_core::Hash;
 
 use super::OpenCall;

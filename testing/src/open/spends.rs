@@ -5,7 +5,7 @@ use kaa_core_account::{
     Account,
     AccountOperation::{self, Keep},
 };
-use kaa_devkit::{Coin, Controller, Live, P2sh, TxContextExt};
+use kaa_core_devkit::{Coin, Controller, Live, P2sh, TxContextExt};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 use kaspa_txscript_errors::TxScriptError;
 

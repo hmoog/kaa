@@ -3,7 +3,7 @@
 //! The controller here is an open controller, a test fixture that checks nothing, so the totals say
 //! nothing about a real account. The differences do: they are what the token program costs.
 
-use kaa_devkit::kcc20::{Token, TokenOutput, TokenState, Transfer};
+use kaa_core_devkit::kcc20::{Token, TokenOutput, TokenState, Transfer};
 use kaa_testing::{open::*, *};
 
 #[test]

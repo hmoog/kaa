@@ -1,9 +1,9 @@
-# kaa-devkit
+# kaa-core-devkit
 
 What a wallet and a controller's crate hold of a KAA account, check
 before anything is signed, and build transactions with. The account
 itself, its script and its address, is
-[kaa-core-account](../core/account/README.md). This crate holds an
+[kaa-core-account](../account/README.md). This crate holds an
 opened account and the checks of a transaction that spends it, coins,
 and the check of an opening. It opens accounts and controllers, lays
 them into a transaction, checks that transaction before anything is
@@ -40,7 +40,7 @@ once it is spent.
 | `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers, and what it pays: its `outputs`, and its `fee` if it takes its change, one output at the account's address with what its inputs hold beyond its outputs and the fee. `Spend::new` starts one that keeps the account. `entries` gives the UTXO entries it spends, in input order, and after a transaction `successors` gives the account and the sigscheme, and `change` the coin that came back. `authorize` builds the transaction of the spend alone with the signer it is given. `message` gives what its key signs for the transaction a context describes, and `assemble` and `assemble_relayable` build that transaction over the apps the spend runs (`apps`), its sigscheme's and its tokens', and run every input. |
 | `TxContextExt` | What the devkit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, and `entries` gives the UTXO entries it spends, in input order. `assemble` builds the transaction it describes over the apps given, those of its actors, runs every input and commits the storage mass, and `unsigned` gives that transaction as the engine's signing hash covers it. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](docs/tokens.md)). |
-| `prelude` | The devkit's traits in one import, `use kaa_devkit::prelude::*;`: the extension traits above, `Controller` and `SigScheme`. |
+| `prelude` | The devkit's traits in one import, `use kaa_core_devkit::prelude::*;`: the extension traits above, `Controller` and `SigScheme`. |
 | `Error`, `Result` | Why the devkit refuses, one variant for each reason, with the outpoint, the index or the covenant ID it is about, and the result of its fallible functions. What the script engine refuses is `Error::Engine`, with the engine's own error, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
 
 A wallet follows this flow:
@@ -86,7 +86,7 @@ A wallet follows this flow:
 
 ```rust
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{Spend, prelude::*};
+use kaa_core_devkit::{Spend, prelude::*};
 
 let initial = Account::try_new(controller.id)?;  // `controller` is a `Live<Mine>`, a sigscheme
 // `funding` is any output the wallet can unlock, and `signature_script` unlocks it.
@@ -105,8 +105,8 @@ let (account, controller) = spend.successors(&tx)?;
 let change = spend.change(&tx)?;  // the coin that came back, if anything was left
 ```
 
-The [Schnorr sigscheme](../examples/sigscheme/schnorr/README.md) shows the whole
-flow with a real controller, from its opening on.
+The [Schnorr sigscheme](../../examples/sigscheme/schnorr/README.md)
+shows the whole flow with a real controller, from its opening on.
 
 `TxContextExt::spend` lays the account in as the next input of the
 context, the policies of the path after it and the sigscheme behind
@@ -115,24 +115,24 @@ an output bound to its input, and is found by that binding wherever it
 stands, so the caller may move the outputs. The spend's own outputs
 follow the successors, the token outputs follow those, and the change
 comes last. The spend writes each controller the
-[reference](../core/account/README.md#the-caller-reference) to the
+[reference](../account/README.md#the-caller-reference) to the
 input before it, its caller: as changed if the account is changed, or a
 policy before it on the path is. So a spend that changes a policy, a
-[repair](../README.md#the-recovery-policy), is one whose path holds
+[repair](../../README.md#the-recovery-policy), is one whose path holds
 that policy changed, and the [recovery
-policy](../examples/policy/recovery/README.md) shows how one is laid
+policy](../../examples/policy/recovery/README.md) shows how one is laid
 out.
 
 The key signs between two steps of the caller. `Spend::message` runs
 every check on the transaction the context describes, and only then
-gives what the key signs:
-[the account's security notes](../core/account/docs/security.md#what-the-library-refuses)
-list each refusal. The signature covers the whole transaction, so the
-spend gives no message for a transaction with an input of a covenant
-it does not spend, or a coin at the account's address that it does not
-take. Whoever holds the key signs the message, wherever that is, and
-`TxContextExt::signature` puts the signature into the witness. A
-context whose witness is still open is not assembled.
+gives what the key signs: [the account's security
+notes](../account/docs/security.md#what-the-library-refuses) list each
+refusal. The signature covers the whole transaction, so the spend gives
+no message for a transaction with an input of a covenant it does not
+spend, or a coin at the account's address that it does not take. Whoever
+holds the key signs the message, wherever that is, and
+`TxContextExt::signature` puts the signature into the witness. A context
+whose witness is still open is not assembled.
 
 ### The run in the script engine
 
@@ -162,7 +162,7 @@ acceptance by a node: mempool policy and relay are not exercised.
 ## Tests
 
 Every controller in these tests is an open controller of
-[kaa-testing](../testing/README.md), which checks nothing.
+[kaa-testing](../../testing/README.md), which checks nothing.
 
 | Property | Test |
 | --- | --- |
@@ -174,7 +174,7 @@ Every controller in these tests is an open controller of
 
 What the devkit refuses in a transaction before anything is signed is
 listed with the account, in its [security
-notes](../core/account/docs/security.md#what-the-library-refuses).
+notes](../account/docs/security.md#what-the-library-refuses).
 
 ## Layout
 

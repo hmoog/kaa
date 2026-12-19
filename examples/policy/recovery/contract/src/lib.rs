@@ -16,10 +16,10 @@
 //! Either slot takes a sigscheme or another recovery policy, which gives chains of recovery. The
 //! recovery slot may also name no recovery controller ([`Recovery`]): not yet, and then it holds
 //! the spend controller's ID, which opens both paths, or never, and then it holds zero, which opens
-//! nothing. It is a [`kaa_devkit::Policy`], and a [`RecoveryCall`] names one of its two paths:
-//! [`kaa_devkit::Live::call`] hands a live recovery policy out, taken through one, as a
-//! [`kaa_devkit::PolicyCall`] for a [`kaa_devkit::Spend`], which the library of whatever signs
-//! builds. Names and a path the library refuses, it refuses with an [`Error`].
+//! nothing. It is a [`kaa_core_devkit::Policy`], and a [`RecoveryCall`] names one of its two paths:
+//! [`kaa_core_devkit::Live::call`] hands a live recovery policy out, taken through one, as a
+//! [`kaa_core_devkit::PolicyCall`] for a [`kaa_core_devkit::Spend`], which the library of whatever
+//! signs builds. Names and a path the library refuses, it refuses with an [`Error`].
 //!
 //! Experimental research code. See `README.md`.
 
