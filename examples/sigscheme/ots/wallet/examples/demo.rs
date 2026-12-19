@@ -274,7 +274,7 @@ fn main() -> Result<()> {
         short(&next_sigscheme.state.public_key)
     );
     let (account, sigscheme) = (next_account, next_sigscheme);
-    let change = Coin::from_output(&payment, to_payee as u32 + 1)?;
+    let change = spend.change(&payment)?.ok_or("the payment leaves change")?;
 
     step(7, "A token holder pays 500 KCC-20 tokens to the account ID");
     let senders = mint_to_ordinary_key(&token)?;
@@ -326,7 +326,7 @@ fn main() -> Result<()> {
         "   The 300 tokens sent to another key in the signed transaction: the sigscheme refuses: {refused}"
     );
     let (account, sigscheme) = spend.successors(&paid)?;
-    let change = Coin::from_output(&paid, paid.outputs.len() as u32 - 1)?;
+    let change = spend.change(&paid)?.ok_or("the payment leaves change")?;
 
     step(9, "Hand the account to a second key chain with one signature");
     let second_journal =
@@ -353,7 +353,7 @@ fn main() -> Result<()> {
     println!(
         "   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys."
     );
-    let change = Coin::from_output(&handed, handed.outputs.len() as u32 - 1)?;
+    let change = spend.change(&handed)?.ok_or("the spend leaves change")?;
     // A payment of 1 KAS from the account by `sigscheme`, whose journal is `wallet`.
     let pay = |journal: &Journal, sigscheme: &Live<Ots>| -> Result<(Transaction, Vec<UtxoEntry>)> {
         let spend = Spend::new(&moved, sigscheme, journal.next(&sigscheme.state)?)

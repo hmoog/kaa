@@ -20,8 +20,8 @@ use crate::tokens_created;
 ///
 /// The inputs are the spend's, in its order. The outputs are the spend's, in the order it lays them
 /// in: its successors, each in the order of its input, then its own outputs, then the token
-/// outputs, unless `output_order` says otherwise. The spend of a plan pays no fee of its own
-/// ([`Spend::fee`]): every output of a plan is given.
+/// outputs, then its change if it pays a fee ([`Spend::fee`]), unless `output_order` says
+/// otherwise.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan<S: SigScheme> {
     /// The spend.
@@ -138,6 +138,7 @@ impl<S: SigScheme> Plan<S> {
         self.first_output()
             + self.spend.outputs.len()
             + self.spend.transfers.iter().map(|transfer| transfer.outputs.len()).sum::<usize>()
+            + usize::from(self.spend.change_output().is_ok_and(|change| change.is_some()))
     }
 
     /// Where output `at` of the plan's order stands in the transaction: at `at`, unless
@@ -178,10 +179,11 @@ impl<S: SigScheme> Plan<S> {
             self.sigscheme_index(),
         )?);
 
-        // The spend's own outputs, then the token outputs of each transfer.
+        // The spend's own outputs, the token outputs of each transfer, then the change.
         outputs.extend(spend.outputs.iter().cloned());
         let first = self.first_free() + spend.coins.len();
         outputs.extend(tokens_created(&spend.transfers, first)?);
+        outputs.extend(spend.change_output()?);
 
         // The inputs, without witnesses or compute budgets.
         let inputs = spend

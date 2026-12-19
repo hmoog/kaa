@@ -84,12 +84,19 @@ fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
         Address::try_new(scene.account.id).unwrap().script_public_key()
     );
     assert_eq!(tx.id(), scene.payment().assemble_relayable(&()).unwrap().id());
+    // The spend gives its change back as a coin, as it gives its successors.
+    let change = Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
+    assert_eq!(spend.change(&tx).unwrap(), Some(change));
 
     let short = spend.clone().fee(DEPOSIT - 6 * KAS + 1);
+    assert_refused!(short.check(), Error::InsufficientFunds);
     assert_refused!(TxContext::new().spend(&short), Error::InsufficientFunds);
     let all = spend.clone().fee(DEPOSIT - 6 * KAS);
     let context = TxContext::new().spend(&all).unwrap();
     assert_eq!(context.outputs.len(), AT_CHANGE);
+    assert_eq!((all.change_output().unwrap(), all.change(&tx).unwrap()), (None, None));
+    // A spend that pays no fee of its own makes no change, whatever its outputs leave.
+    assert_eq!(scene.payment().change(&tx).unwrap(), None);
     // An ordinary coin beside the spend is no input of the spend: the change takes nothing of it.
     let payer = Coin::ordinary(0x3f, KAS);
     let beside = TxContext::new()
@@ -100,7 +107,7 @@ fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
     spend.message(&beside).unwrap();
     let tx = spend.assemble(&beside.signature(&spend, &()).unwrap()).unwrap();
     tx.assert_accepted(&entries);
-    assert_eq!(tx.outputs[AT_CHANGE].value, DEPOSIT - 6 * KAS - FEE);
+    assert_eq!(spend.change(&tx).unwrap().unwrap().utxo.amount, DEPOSIT - 6 * KAS - FEE);
     assert_eq!(tx.fee(&entries).unwrap(), FEE + KAS);
 }
 
@@ -159,14 +166,19 @@ fn a_spend_may_close_the_account_for_good() {
     assert_eq!(plan.next_account().unwrap(), None);
     assert_refused!(plan.successors(&tx), Error::Closed);
 
-    // What a closing spend leaves at the account's address stays there for good, so the library
-    // gives no message for an output there, the change of a spend that pays a fee included.
+    // What a closing spend leaves at the account's address stays there for good. The library gives
+    // no message for an output there, and refuses a closing spend that would take its change there.
+    // With everything paid out, a closing spend pays its fee and leaves no change.
     let left = change_at(scene.account.id, DEPOSIT - FEE);
     let leaving = scene.plan(vec![pay(RESERVE), left]).close();
     assert_refused!(leaving.message(), Error::UnspendableOutput);
     let mut taking = scene.plan(vec![pay(RESERVE)]).close();
     taking.fee = Some(FEE);
-    assert_refused!(taking.message(), Error::UnspendableOutput);
+    assert_refused!(taking.check(), Error::ChangeKeptForClosed);
+    let mut emptying = plan.clone();
+    emptying.fee = Some(FEE);
+    assert_eq!(emptying.change_output().unwrap(), None);
+    assert_eq!(emptying.assemble(&()).unwrap().id(), tx.id());
 
     // The same holds for tokens: a token output that names the account, by its ID or at its
     // address, is moved by nobody once the account is closed. A closing spend that keeps one for
