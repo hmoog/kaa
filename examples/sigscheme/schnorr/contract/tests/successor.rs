@@ -19,10 +19,10 @@ use kaspa_txscript_errors::TxScriptError;
 
 /// The payment after `plan`, which confirmed in `tx`: 1 KAS out of the change at the account's
 /// address, the rest back there less the fee, and the controller leaving holding `next_key`.
-fn after(scene: &Scene, plan: &Plan, tx: &Transaction, next_key: Word) -> Plan {
+fn after(plan: &Plan, tx: &Transaction, next_key: Word) -> Plan {
     let (account, sigscheme) = plan.successors(tx).unwrap();
     let change = Coin::from_output(tx, AT_CHANGE as u32).unwrap();
-    let rest = scene.kit.change(account.id, change.utxo.amount - KAS - FEE);
+    let rest = change_at(account.id, change.utxo.amount - KAS - FEE);
     plan.clone()
         .account(account)
         .sigscheme(sigscheme)
@@ -39,24 +39,22 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     // script as well: the controller refuses, because the signature covers that script. Neither the
     // account nor the coin refuses either change.
     let scene = scene(0x41);
-    let kit = &scene.kit;
     let plan = scene.plan(public(0x42), scene.payment().outputs);
-    let signature = plan.sign(kit, &scene.owner).unwrap();
-    let tx = plan.assemble_relayable(kit, &signature).unwrap();
+    let signature = plan.sign(&scene.owner).unwrap();
+    let tx = plan.assemble_relayable(&signature).unwrap();
     let entries = plan.entries();
     tx.assert_accepted(&entries);
     let (_, controller) = plan.successors(&tx).unwrap();
     assert_eq!(controller.state, Schnorr { key: public(0x42) });
-    controller.check(kit).unwrap();
+    controller.check().unwrap();
 
     let theirs = public(0x43);
     let mut witness_only = tx.clone();
-    put_signature(kit, &mut witness_only, AT_CONTROLLER, &scene.controller, &signature, theirs);
+    put_signature(&mut witness_only, AT_CONTROLLER, &scene.controller, &signature, theirs);
     witness_only.assert_refused_by(&entries, &[AT_CONTROLLER]);
 
     let mut both = witness_only.clone();
-    both.outputs[AT_CONTROLLER] =
-        scene.controller.back(kit, &Schnorr { key: theirs }, AT_CONTROLLER);
+    both.outputs[AT_CONTROLLER] = scene.controller.back(&Schnorr { key: theirs }, AT_CONTROLLER);
     both.finalize();
     both.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
@@ -67,19 +65,18 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     // input passes. The key the controller held before signs exactly the same transaction, and the
     // controller refuses. The library refuses to assemble it as well.
     let scene = scene(0x46);
-    let kit = &scene.kit;
     let first = scene.plan(public(0x47), scene.payment().outputs);
     let (tx, _) = scene.signed(&first);
-    let second = after(&scene, &first, &tx, public(0x47));
+    let second = after(&first, &tx, public(0x47));
 
-    let new = second.sign(kit, &key(0x47)).unwrap();
-    let paid = second.assemble_relayable(kit, &new).unwrap();
+    let new = second.sign(&key(0x47)).unwrap();
+    let paid = second.assemble_relayable(&new).unwrap();
     paid.assert_accepted(&second.entries());
 
-    let old = second.sign(kit, &scene.owner).unwrap();
-    assert!(second.assemble(kit, &old).is_err());
+    let old = second.sign(&scene.owner).unwrap();
+    assert!(second.assemble(&old).is_err());
     let mut tx = paid.clone();
-    put_signature(kit, &mut tx, AT_CONTROLLER, &second.sigscheme, &old, second.next_state.key);
+    put_signature(&mut tx, AT_CONTROLLER, &second.sigscheme, &old, second.next_state.key);
     tx.assert_refused_by(&second.entries(), &[AT_CONTROLLER]);
 }
 
@@ -92,47 +89,38 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     // about the key: the controller and the account that names it are frozen.
     assert!(secp256k1::XOnlyPublicKey::from_slice(&[0; 32]).is_err());
     let scene = scene(0x49);
-    let kit = &scene.kit;
     let first = scene.plan([0; 32], scene.payment().outputs);
     let no_key = Some(&secp256k1::Error::InvalidPublicKey);
     assert_refused!(
-        first.signing_hash(kit),
+        first.signing_hash(),
         DevkitError::NextState(refusal) if refusal.controller_ref() == no_key
     );
     assert_refused!(
-        first.sign(kit, &scene.owner),
+        first.sign(&scene.owner),
         DevkitError::NextState(refusal) if refusal.controller_ref() == no_key
     );
-    let mut tx = first.unsigned(kit).unwrap();
+    let mut tx = first.unsigned().unwrap();
     let entries = first.entries();
     let account = &first.account;
     put_account_witnesses(&mut tx, &entries, Some((account, Keep)), &[(AT_COIN, account.id)], &[]);
-    sign_exactly(kit, &mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, [0; 32]);
+    sign_exactly(&mut tx, &entries, AT_CONTROLLER, &scene.controller, &scene.owner, [0; 32]);
     tx.assert_accepted(&entries);
     let (_, frozen) = first.successors(&tx).unwrap();
     assert_eq!(frozen.state.key, [0; 32]);
 
-    let second = after(&scene, &first, &tx, scene.controller.state.key);
-    let mut tx = second.unsigned(kit).unwrap();
+    let second = after(&first, &tx, scene.controller.state.key);
+    let mut tx = second.unsigned().unwrap();
     let entries = second.entries();
     let account = &second.account;
     put_account_witnesses(&mut tx, &entries, Some((account, Keep)), &[(AT_COIN, account.id)], &[]);
     for keypair in [&scene.owner, &key(0x4a)] {
-        sign_exactly(
-            kit,
-            &mut tx,
-            &entries,
-            AT_CONTROLLER,
-            &frozen,
-            keypair,
-            second.next_state.key,
-        );
+        sign_exactly(&mut tx, &entries, AT_CONTROLLER, &frozen, keypair, second.next_state.key);
         assert!(matches!(tx.run(&entries, AT_CONTROLLER), Err(TxScriptError::InvalidPubkey(_))));
         tx.assert_passes(&entries, AT_ACCOUNT);
         tx.assert_passes(&entries, AT_COIN);
     }
     // The library assembles nothing for it.
-    assert!(second.assemble(kit, &second.sign(kit, &scene.owner).unwrap()).is_err());
+    assert!(second.assemble(&second.sign(&scene.owner).unwrap()).is_err());
 }
 
 #[test]
@@ -140,15 +128,14 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     // Shows: the library opens no controller for 32 bytes that are no x-only public key, and takes
     // no opening of one, made past it, for a controller. Such a controller is frozen from the
     // start, as the test above shows for one that installs such a key.
-    let kit = kit();
     let state = Schnorr { key: [0; 32] };
     let no_key = Some(&secp256k1::Error::InvalidPublicKey);
     let funding = Coin::funding(0x4b, 1, RESERVE + FEE);
-    let refused = state.genesis(&kit, &funding, InputSigScript::ordinary(), RESERVE, &[]);
+    let refused = state.genesis(&funding, InputSigScript::ordinary(), RESERVE, &[]);
     assert_eq!(refused.unwrap_err().controller_ref(), no_key);
-    let script = kit.script_public_key_for_actor(Schnorr::ACTOR, state.values()).unwrap();
-    let opening = kit.genesis(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
-    assert_eq!(state.verify_genesis(&kit, &opening).unwrap_err().controller_ref(), no_key);
+    let script = state.script_public_key().unwrap();
+    let opening = genesis(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
+    assert_eq!(state.verify_genesis(&opening).unwrap_err().controller_ref(), no_key);
 }
 
 // ---------------------------------------------------------------------------
@@ -158,16 +145,14 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
 /// The scene's payment with 1 KAS moved from the controller's successor to the payee, signed by the
 /// owner over exactly that transaction.
 fn taking(scene: &Scene) -> (Transaction, Vec<UtxoEntry>) {
-    let kit = &scene.kit;
     let plan = scene.payment();
-    let mut tx = plan.unsigned(kit).unwrap();
+    let mut tx = plan.unsigned().unwrap();
     let entries = plan.entries();
     tx.outputs[AT_CONTROLLER].value -= KAS;
     tx.outputs[AT_PAYEE].value += KAS;
     let account = &scene.account;
     put_account_witnesses(&mut tx, &entries, Some((account, Keep)), &[(AT_COIN, account.id)], &[]);
     sign_exactly(
-        kit,
         &mut tx,
         &entries,
         AT_CONTROLLER,

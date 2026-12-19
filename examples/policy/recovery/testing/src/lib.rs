@@ -19,7 +19,7 @@
 
 use argent_runtime::{Artifact, InputSigScript};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit_argent::{Controller, Kit};
+use kaa_devkit_argent::Controller;
 use kaa_devkit_wallet::{Coin, Live, TransactionExt};
 use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy};
 use kaa_testing::open::{OpenController, controller_output};
@@ -40,23 +40,13 @@ pub fn scripts() -> &'static Artifact {
     RecoveryPolicy::app().unwrap()
 }
 
-/// The script in a kit that also knows the open controller.
-pub fn kit() -> Kit<'static> {
-    Kit::new(&[scripts(), OpenController::app().unwrap()]).unwrap()
-}
-
 // ---------------------------------------------------------------------------
 // Openings
 // ---------------------------------------------------------------------------
 
 /// Fund a recovery policy that names `spend` and `recovery`, and return it verified.
-pub fn open_policy(
-    kit: &Kit<'_>,
-    tag: u8,
-    spend: Hash,
-    recovery: Recovery,
-) -> Live<RecoveryPolicy> {
-    kit.open(tag, 2, RecoveryPolicy { spend, recovery })
+pub fn open_policy(tag: u8, spend: Hash, recovery: Recovery) -> Live<RecoveryPolicy> {
+    fund(tag, 2, RecoveryPolicy { spend, recovery })
 }
 
 /// What the recovery policy's library refused a call with. Panics if the call was accepted, and if
@@ -77,21 +67,18 @@ pub fn own_refusal<T>(result: kaa_devkit_argent::Result<T>) -> Error {
 /// open, to show what the script does with it. The opening is checked against the script the
 /// library derives.
 pub fn open_policy_unchecked(
-    kit: &Kit<'_>,
     tag: u8,
     state: RecoveryPolicy,
 ) -> (Transaction, Live<RecoveryPolicy>) {
-    let opening = kit
-        .genesis(
-            &Coin::funding(tag, 2, RESERVE + FEE),
-            InputSigScript::ordinary(),
-            kit.script_public_key_for_actor(RecoveryPolicy::ACTOR, state.values()).unwrap(),
-            RESERVE,
-            &[],
-        )
-        .unwrap();
-    let (id, coin) =
-        opening.verify_singleton_genesis(&state.script_public_key(kit).unwrap()).unwrap();
+    let opening = genesis(
+        &Coin::funding(tag, 2, RESERVE + FEE),
+        InputSigScript::ordinary(),
+        state.script_public_key().unwrap(),
+        RESERVE,
+        &[],
+    )
+    .unwrap();
+    let (id, coin) = opening.verify_singleton_genesis(&state.script_public_key().unwrap()).unwrap();
     (opening, Live { id, coin, state })
 }
 
@@ -108,36 +95,27 @@ pub trait InputExt {
     }
 
     /// A recovery policy on its spend path, beside the account at input 0, which is only spent.
-    fn spending(kit: &Kit<'_>, controller: &Live<RecoveryPolicy>) -> Input {
-        Self::spending_asked(kit, controller, caller_at(AT_ACCOUNT, false))
+    fn spending(controller: &Live<RecoveryPolicy>) -> Input {
+        Self::spending_asked(controller, caller_at(AT_ACCOUNT, false))
     }
 
     /// A recovery policy on its spend path, beside the caller that `caller_ref` names. The witness
     /// holds nothing else.
-    fn spending_asked(
-        kit: &Kit<'_>,
-        controller: &Live<RecoveryPolicy>,
-        caller_ref: CallerRef,
-    ) -> Input {
+    fn spending_asked(controller: &Live<RecoveryPolicy>, caller_ref: CallerRef) -> Input {
         Input {
-            signature_script: controller.state.spend_signature_script(kit, &caller_ref).unwrap(),
+            signature_script: controller.state.spend_signature_script(&caller_ref).unwrap(),
             coin: controller.coin.clone(),
         }
     }
 
     /// A recovery policy on its recovery path, beside the account at input 0, which is only spent.
     /// The witness holds the two names of `next`.
-    fn recovering(
-        kit: &Kit<'_>,
-        controller: &Live<RecoveryPolicy>,
-        next: &RecoveryPolicy,
-    ) -> Input {
-        Self::recovering_asked(kit, controller, next, caller_at(AT_ACCOUNT, false))
+    fn recovering(controller: &Live<RecoveryPolicy>, next: &RecoveryPolicy) -> Input {
+        Self::recovering_asked(controller, next, caller_at(AT_ACCOUNT, false))
     }
 
     /// A recovery policy on its recovery path, beside the caller that `caller_ref` names.
     fn recovering_asked(
-        kit: &Kit<'_>,
         controller: &Live<RecoveryPolicy>,
         next: &RecoveryPolicy,
         caller_ref: CallerRef,
@@ -145,7 +123,7 @@ pub trait InputExt {
         Input {
             signature_script: controller
                 .state
-                .recovery_signature_script(kit, &caller_ref, next)
+                .recovery_signature_script(&caller_ref, next)
                 .unwrap(),
             coin: controller.coin.clone(),
         }
@@ -159,7 +137,6 @@ impl InputExt for Input {}
 /// about a spend by input 1, and the coin is the last input. Each of the first three comes back at
 /// the output of its index, and the payment is the last output.
 pub fn payment(
-    kit: &Kit<'_>,
     account: &Live<Account>,
     controller: &Live<RecoveryPolicy>,
     beside: Option<&Live<OpenController>>,
@@ -170,10 +147,10 @@ pub fn payment(
             Input::account(account, Keep),
             account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
-        (Input::spending(kit, controller), controller.back(kit, &controller.state, AT_CONTROLLER)),
+        (Input::spending(controller), controller.back(&controller.state, AT_CONTROLLER)),
     ];
     if let Some(beside) = beside {
-        pairs.push((Input::named(beside), controller_output(kit, beside, AT_NAMED)));
+        pairs.push((Input::named(beside), controller_output(beside, AT_NAMED)));
     }
     pairs.push((Input::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)));
     Layout::paired(pairs)
@@ -183,7 +160,6 @@ pub fn payment(
 /// `controller` is input 1, and the coin is the last input. No recovery policy is in the
 /// transaction.
 pub fn direct_payment(
-    kit: &Kit<'_>,
     account: &Live<Account>,
     controller: &Live<OpenController>,
     coin: &Coin,
@@ -193,7 +169,7 @@ pub fn direct_payment(
             Input::account(account, Keep),
             account.successor_output(&account.state, AT_ACCOUNT).unwrap(),
         ),
-        (Input::controller(controller), controller_output(kit, controller, AT_CONTROLLER)),
+        (Input::controller(controller), controller_output(controller, AT_CONTROLLER)),
         (Input::address(account.id, coin.clone()), pay(coin.utxo.amount - FEE)),
     ])
 }
@@ -211,8 +187,6 @@ pub fn payer() -> (Input, TransactionOutput) {
 /// another for recovery. A third open controller is named by nobody. The account holds one coin of
 /// 10 KAS.
 pub struct Scene {
-    /// The script in a kit that also knows the open controller.
-    pub kit: Kit<'static>,
     /// The account.
     pub account: Live<Account>,
     /// The recovery policy the account names.
@@ -229,16 +203,12 @@ pub struct Scene {
 
 /// The scene.
 pub fn scene() -> Scene {
-    let kit = kit();
-    let (spender, recoverer, unnamed) = (
-        OpenController::open(&kit, 0x21),
-        OpenController::open(&kit, 0x22),
-        OpenController::open(&kit, 0x23),
-    );
-    let controller = open_policy(&kit, 0x31, spender.id, Recovery::Controller(recoverer.id));
-    let account = kit.open_account(0x41, controller.id);
-    let coin = kit.deposit(account.id, 0x51, 10 * KAS);
-    Scene { kit, account, controller, spender, recoverer, unnamed, coin }
+    let (spender, recoverer, unnamed) =
+        (OpenController::open(0x21), OpenController::open(0x22), OpenController::open(0x23));
+    let controller = open_policy(0x31, spender.id, Recovery::Controller(recoverer.id));
+    let account = fund_account(0x41, controller.id);
+    let coin = deposit(account.id, 0x51, 10 * KAS);
+    Scene { account, controller, spender, recoverer, unnamed, coin }
 }
 
 impl Scene {
@@ -259,12 +229,12 @@ impl Scene {
 
     /// The controller's successor as it was, admitted by input 1.
     pub fn controller_out(&self) -> TransactionOutput {
-        self.controller.back(&self.kit, &self.controller.state, AT_CONTROLLER)
+        self.controller.back(&self.controller.state, AT_CONTROLLER)
     }
 
     /// [`payment`] by this account, with its controller and its coin.
     pub fn payment(&self, beside: Option<&Live<OpenController>>) -> Layout {
-        payment(&self.kit, &self.account, &self.controller, beside, &self.coin)
+        payment(&self.account, &self.controller, beside, &self.coin)
     }
 
     /// A recovery that leaves the account alone. A coin of whoever builds it is input 0 and pays
@@ -276,15 +246,12 @@ impl Scene {
         let caller_ref = caller_at(AT_CONTROLLER, *next != self.controller.state);
         let mut pairs = vec![
             payer(),
-            (
-                Input::recovering(&self.kit, &self.controller, next),
-                self.controller.back(&self.kit, next, AT_CONTROLLER),
-            ),
+            (Input::recovering(&self.controller, next), self.controller.back(next, AT_CONTROLLER)),
         ];
         if let Some(beside) = beside {
             pairs.push((
                 Input::controller_asked(beside, caller_ref),
-                controller_output(&self.kit, beside, AT_NAMED),
+                controller_output(beside, AT_NAMED),
             ));
         }
         Layout::paired(pairs)

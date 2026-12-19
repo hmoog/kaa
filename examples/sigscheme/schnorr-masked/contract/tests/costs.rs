@@ -35,37 +35,34 @@ struct Recorded {
 
 #[test]
 fn what_the_reference_payment_costs() {
-    let kit = kit();
     let (key, next) = (Key(0x11), Key(0x12));
 
     let state = key.state();
     let opening = state
         .genesis(
-            &kit,
             &Coin::funding(0x20, 1, RESERVE_20 + FEE),
             InputSigScript::ordinary(),
             RESERVE_20,
             &[],
         )
         .unwrap();
-    let sigscheme = state.verify_genesis(&kit, &opening).unwrap();
+    let sigscheme = state.verify_genesis(&opening).unwrap();
     let funding_account = Coin::funding(0x20, 3, RESERVE_20 + FEE);
-    let account_opening = kit
-        .account_genesis(
-            &funding_account,
-            InputSigScript::ordinary(),
-            &Account::try_new(sigscheme.id).unwrap(),
-            RESERVE_20,
-            &[],
-        )
-        .unwrap();
+    let account_opening = SchnorrMasked::account_genesis(
+        &funding_account,
+        InputSigScript::ordinary(),
+        &Account::try_new(sigscheme.id).unwrap(),
+        RESERVE_20,
+        &[],
+    )
+    .unwrap();
     let account = Account::try_new(sigscheme.id).unwrap().verify_genesis(&account_opening).unwrap();
-    let coin = kit.deposit(account.id, 0x21, DEPOSIT);
+    let coin = deposit(account.id, 0x21, DEPOSIT);
 
-    let outputs = vec![pay(PAID), kit.change(account.id, DEPOSIT - PAID - FEE)];
+    let outputs = vec![pay(PAID), change_at(account.id, DEPOSIT - PAID - FEE)];
     let plan = plan(&account, &sigscheme, next, vec![coin.clone()], outputs);
-    let m = plan.signing_hash(&kit).unwrap();
-    let tx = plan.assemble_relayable(&kit, &key.signed(&m)).unwrap();
+    let m = plan.signing_hash().unwrap();
+    let tx = plan.assemble_relayable(&key.signed(&m)).unwrap();
     let entries = plan.entries();
 
     // The library committed the storage mass: committing it again changes nothing.

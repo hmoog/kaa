@@ -5,30 +5,24 @@ use kaa_core_account::{
     Account,
     AccountOperation::{self, Keep},
 };
-use kaa_devkit_argent::{Controller, Kit, LiveExt, TxContextExt};
+use kaa_devkit_argent::{Controller, LiveExt, TxContextExt};
 use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 use kaspa_txscript_errors::TxScriptError;
 
 use super::OpenController;
-use crate::{Input, KitTestExt, TransactionTestExt, caller_at};
-
-/// A kit over the open controller's app alone.
-pub fn kit() -> Kit<'static> {
-    Kit::new(&[OpenController::app().unwrap()]).unwrap()
-}
+use crate::{Input, TransactionTestExt, build, caller_at, fund_account};
 
 /// Fund an open controller and the account that names it.
-pub fn open_account(kit: &Kit<'_>, tag: u8) -> (Live<Account>, Live<OpenController>) {
-    let controller = OpenController::open(kit, tag);
-    (kit.open_account(tag, controller.id), controller)
+pub fn open_account(tag: u8) -> (Live<Account>, Live<OpenController>) {
+    let controller = OpenController::open(tag);
+    (fund_account(tag, controller.id), controller)
 }
 
 /// A transaction of `account` beside `controller`, built through the Argent runtime: the account
 /// and the controller as inputs 0 and 1, their successors as outputs 0 and 1, then `coins` and
 /// `outputs`. The account comes back as `operation` leaves it.
 pub fn spend(
-    kit: &Kit<'_>,
     account: &Live<Account>,
     controller: &Live<OpenController>,
     operation: AccountOperation,
@@ -58,7 +52,7 @@ pub fn spend(
     for output in outputs {
         context = context.output(output.script_public_key.clone(), output.covenant, output.value);
     }
-    let mut tx = kit.build(&context).unwrap();
+    let mut tx = build(&[], &context).unwrap();
     let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin]
         .into_iter()
         .chain(coins)
@@ -71,7 +65,6 @@ pub fn spend(
 /// The honest layout by hand: the account and the controller, then `coins`; their successors, then
 /// `outputs`. A test takes it apart.
 pub fn honest(
-    kit: &Kit<'_>,
     account: &Live<Account>,
     controller: &Live<OpenController>,
     coins: &[Coin],
@@ -81,7 +74,7 @@ pub fn honest(
     inputs.extend(coins.iter().map(|coin| Input::address(account.id, coin.clone())));
     let mut created = vec![
         account_output(account, &account.state, account.coin.utxo.amount, 0),
-        controller_output(kit, controller, 1),
+        controller_output(controller, 1),
     ];
     created.extend(outputs.iter().cloned());
     (inputs, created)
@@ -103,14 +96,10 @@ pub fn account_output(
 }
 
 /// The controller's successor as an output, bound to input `input`.
-pub fn controller_output(
-    kit: &Kit<'_>,
-    controller: &Live<OpenController>,
-    input: usize,
-) -> TransactionOutput {
+pub fn controller_output(controller: &Live<OpenController>, input: usize) -> TransactionOutput {
     TransactionOutput::with_covenant(
         controller.coin.utxo.amount,
-        controller.state.script_public_key(kit).unwrap(),
+        controller.state.script_public_key().unwrap(),
         Some(CovenantBinding::new(input as u16, controller.id)),
     )
 }

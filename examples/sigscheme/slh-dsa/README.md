@@ -71,7 +71,7 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `SlhDsa` | What the sigscheme holds: the key. `SlhDsa::of_key` takes it from a `slh_dsa::SigningKey<Sha2_128s>`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<SlhDsa>`, whose `successor` (`LiveExt`) reads it after a spend. `SlhDsa::app` is the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too: its key is that signing key, and `SlhDsa::sign` its signature. `PARAMETER_SET` is the number the script hands `OpSphincs`, and `SIGNATURE_LEN` the length of a signature. |
+| `SlhDsa` | What the sigscheme holds: the key. `SlhDsa::of_key` takes it from a `slh_dsa::SigningKey<Sha2_128s>`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<SlhDsa>`, whose `successor` (`LiveExt`) reads it after a spend. `SlhDsa::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too: its key is that signing key, and `SlhDsa::sign` its signature. `PARAMETER_SET` is the number the script hands `OpSphincs`, and `SIGNATURE_LEN` the length of a signature. |
 
 A wallet follows the flow of the
 [Schnorr sigscheme](../schnorr/README.md#using-it), with this key in
@@ -84,24 +84,23 @@ those two outputs.
 
 ```rust
 use argent_runtime::TxContext;
-use kaa_devkit_argent::{Controller, Kit, SigScheme, Spend, TxContextExt};
+use kaa_devkit_argent::{Controller, SigScheme, Spend, TxContextExt};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 
-let kit = Kit::new(&[SlhDsa::app()?])?;
 let state = SlhDsa::of_key(&key);
-let opening = state.genesis(&kit, &funding, signature_script, value, &[])?;
-let controller = state.verify_genesis(&kit, &opening)?;
+let opening = state.genesis(&funding, signature_script, value, &[])?;
+let controller = state.verify_genesis(&opening)?;
 
 // `account` is the opened account that names `controller.id`.
 let spend = Spend::new(&account, &controller, state).coins(coins);
 let context = TxContext::new()
-    .spend(&kit, &spend)?
+    .spend(&spend)?
     .output(payee, None, amount)
     .change(account.id, fee)?;
 // Every check of the transaction, then 7,856 bytes, the same for the same transaction.
-let signature = SlhDsa::sign(&key, &spend.message(&kit, &context)?)?;
+let signature = SlhDsa::sign(&key, &spend.message(&context)?)?;
 // Runs every input, checks the relay fee floor.
-let tx = kit.assemble_relayable(&context.signature(&spend, &signature)?)?;
+let tx = spend.assemble_relayable(&context.signature(&spend, &signature)?)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

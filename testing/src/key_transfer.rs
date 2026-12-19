@@ -1,31 +1,28 @@
 //! An ordinary KCC-20 transfer by a key holder.
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args};
-use kaa_devkit_argent::{
-    Kit,
-    kcc20::{Token, TokenCoin, TokenOutput, Transfer},
-};
+use kaa_devkit_argent::kcc20::{Token, TokenCoin, TokenOutput, Transfer};
 use kaa_devkit_wallet::{Coin, TransactionExt};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 
-use crate::{CoinTestExt, FEE, InputSigScriptTestExt, MutableTransactionTestExt, TokenTestExt};
+use crate::{
+    CoinTestExt, FEE, InputSigScriptTestExt, MutableTransactionTestExt, TokenTestExt, build,
+};
 
 /// An ordinary KCC-20 transfer of the reference token by a key holder, and its spent entries:
 /// `from` is spent with a signature by `secret` and `to` is created. The ordinary coin `tag` pays.
 pub fn key_transfer(
-    kit: &Kit<'_>,
     from: &TokenCoin,
     secret: &[u8; 32],
     to: &[TokenOutput],
     tag: u8,
 ) -> (Transaction, Vec<UtxoEntry>) {
-    key_transfer_with(kit, from, secret, to, tag, &[])
+    key_transfer_with(from, secret, to, tag, &[])
 }
 
 /// As [`key_transfer`], with the ordinary outputs `also` after the token outputs, paid by the same
 /// coin.
 pub fn key_transfer_with(
-    kit: &Kit<'_>,
     from: &TokenCoin,
     secret: &[u8; 32],
     to: &[TokenOutput],
@@ -63,7 +60,7 @@ pub fn key_transfer_with(
     for output in also {
         context = context.output(output.script_public_key.clone(), None, output.value);
     }
-    let mut tx = kit.build(&context).unwrap();
+    let mut tx = build(&[&Token::reference().artifact], &context).unwrap();
     let entries = vec![from.coin.utxo.clone(), funding.utxo];
     tx.commit_storage_mass(&entries).unwrap();
     (tx, entries)

@@ -16,7 +16,7 @@
 
 use argent_runtime::{ArtifactValue, state};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit_argent::{ArtifactExt, Controller, Kit};
+use kaa_devkit_argent::{ArtifactExt, Controller};
 use kaa_devkit_wallet::{Coin, Error as WalletError, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_testing::*;
@@ -36,8 +36,8 @@ impl Signer {
     }
 
     /// As an input, with no witness yet, and its successor at output `at`.
-    fn pair(&self, kit: &Kit<'_>, at: usize) -> (Input, TransactionOutput) {
-        let script = Ots { public_key: self.next_public_key() }.script_public_key(kit).unwrap();
+    fn pair(&self, at: usize) -> (Input, TransactionOutput) {
+        let script = Ots { public_key: self.next_public_key() }.script_public_key().unwrap();
         let output = TransactionOutput::with_covenant(
             self.controller.coin.utxo.amount,
             script,
@@ -84,10 +84,10 @@ impl Signer {
 }
 
 /// An account that names a fresh controller of its own, and one coin of 10 KAS.
-fn opened(kit: &Kit<'_>, tag: u8) -> (Live<Account>, Signer, kaa_devkit_wallet::Coin) {
+fn opened(tag: u8) -> (Live<Account>, Signer, kaa_devkit_wallet::Coin) {
     let chain = Chain::new(tag, 2);
-    let (account, controller) = open_account(kit, tag, chain.head());
-    let coin = kit.deposit(account.id, tag, 10 * KAS);
+    let (account, controller) = open_account(tag, chain.head());
+    let coin = deposit(account.id, tag, 10 * KAS);
     (account, Signer { chain, controller }, coin)
 }
 
@@ -135,14 +135,12 @@ fn refusing(tx: &Transaction, entries: &[UtxoEntry]) -> Vec<usize> {
 
 #[test]
 fn the_account_stands_behind_other_inputs_and_checks_the_caller_reference_itself() {
-    let kit = kit();
-    let (account, signer, coin) = opened(&kit, 0x10);
+    let (account, signer, coin) = opened(0x10);
 
     // The account behind a coin of whoever pays the fee, the controller right after it, and the
     // coin. The controller's witness starts with the reference to the account at input 1.
-    let layout = || {
-        paired(vec![ordinary(0x11), kept(&account, 1), signer.pair(&kit, 2), paid(&account, &coin)])
-    };
+    let layout =
+        || paired(vec![ordinary(0x11), kept(&account, 1), signer.pair(2), paid(&account, &coin)]);
     let (mut tx, entries) = layout();
     let (signature, _) = signer.sign(&mut tx, &entries, 2, 1);
     tx.assert_accepted(&entries);
@@ -161,14 +159,9 @@ fn the_account_stands_behind_other_inputs_and_checks_the_caller_reference_itself
 fn the_library_finds_each_account_at_its_own_input() {
     // The library says at which input an account stands: `Live::check_input` passes there and
     // nowhere else, and `Live::check_continued` gives the input of each account.
-    let kit = kit();
-    let (account, signer, coin) = opened(&kit, 0x18);
-    let (tx, entries) = paired(vec![
-        ordinary(0x19),
-        kept(&account, 1),
-        signer.pair(&kit, 2),
-        paid(&account, &coin),
-    ]);
+    let (account, signer, coin) = opened(0x18);
+    let (tx, entries) =
+        paired(vec![ordinary(0x19), kept(&account, 1), signer.pair(2), paid(&account, &coin)]);
     account.check_input(&tx, 1).unwrap();
     assert_eq!(Live::check_continued(&tx, &entries, &[&account]).unwrap(), [1]);
     for pointed in [0, 2, 3, 4] {
@@ -179,12 +172,12 @@ fn the_library_finds_each_account_at_its_own_input() {
     }
 
     // Two accounts with controllers of their own: each stands at its own input and at no other.
-    let (second, second_signer, second_coin) = opened(&kit, 0x1c);
+    let (second, second_signer, second_coin) = opened(0x1c);
     let (tx, entries) = paired(vec![
         kept(&account, 0),
-        signer.pair(&kit, 1),
+        signer.pair(1),
         kept(&second, 2),
-        second_signer.pair(&kit, 3),
+        second_signer.pair(3),
         paid(&account, &coin),
         paid(&second, &second_coin),
     ]);
@@ -197,15 +190,14 @@ fn the_library_finds_each_account_at_its_own_input() {
 
 #[test]
 fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
-    let kit = kit();
-    let (first, first_signer, first_coin) = opened(&kit, 0x20);
-    let (second, second_signer, second_coin) = opened(&kit, 0x28);
+    let (first, first_signer, first_coin) = opened(0x20);
+    let (second, second_signer, second_coin) = opened(0x28);
     let both = || {
         paired(vec![
             kept(&first, 0),
-            first_signer.pair(&kit, 1),
+            first_signer.pair(1),
             kept(&second, 2),
-            second_signer.pair(&kit, 3),
+            second_signer.pair(3),
             paid(&first, &first_coin),
             paid(&second, &second_coin),
         ])
@@ -229,9 +221,9 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
     // input there is not the one it signed.
     let (mut swapped, entries) = paired(vec![
         kept(&second, 0),
-        second_signer.pair(&kit, 1),
+        second_signer.pair(1),
         kept(&first, 2),
-        first_signer.pair(&kit, 3),
+        first_signer.pair(3),
         paid(&second, &second_coin),
         paid(&first, &first_coin),
     ]);
@@ -243,7 +235,7 @@ fn two_accounts_with_controllers_of_their_own_pay_in_one_transaction() {
 
     // The first account alone, its controller and its coin.
     let (mut alone, entries) =
-        paired(vec![kept(&first, 0), first_signer.pair(&kit, 1), paid(&first, &first_coin)]);
+        paired(vec![kept(&first, 0), first_signer.pair(1), paid(&first, &first_coin)]);
     alone.inputs[1].signature_script = first_signer.witness(0, &signature);
     alone.finalize();
     assert_eq!(refusing(&alone, &entries), [1]);
@@ -256,14 +248,13 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
     // which names one input: once the one of each account. The account that stands there passes,
     // wherever the controller stands, and the other account refuses: the reference is not the one
     // to it. So in every order one account refuses, and nothing else does.
-    let kit = kit();
-    let (first, signer, first_coin) = opened(&kit, 0x30);
-    let second = kit.open_account(0x38, signer.controller.id);
-    let second_coin = kit.deposit(second.id, 0x38, 10 * KAS);
+    let (first, signer, first_coin) = opened(0x30);
+    let second = fund_account(0x38, signer.controller.id);
+    let second_coin = deposit(second.id, 0x38, 10 * KAS);
     let part = |which: usize, at: usize| match which {
         0 => kept(&first, at),
         1 => kept(&second, at),
-        2 => signer.pair(&kit, at),
+        2 => signer.pair(at),
         3 => paid(&first, &first_coin),
         _ => paid(&second, &second_coin),
     };
@@ -294,23 +285,25 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
 /// `front` at input 1 and `behind` at input 2, each with its successor at the output of its own
 /// index. Each signs the engine's signing hash of its own input with the first key of its chain.
 fn two_sign(
-    kit: &Kit<'_>,
     account: &Live<Account>,
     coin: Coin,
     front: (&Live<Ots>, &Chain),
     behind: (&Live<Ots>, &Chain),
 ) -> (Transaction, Vec<UtxoEntry>) {
-    let mut layout = Raw::honest(
-        kit,
-        &spend(account, front.0, front.1.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
-    );
+    let mut layout = Raw::honest(&spend(
+        account,
+        front.0,
+        front.1.after(0),
+        vec![coin],
+        vec![pay(10 * KAS - FEE)],
+    ));
     let (other, chain) = behind;
     layout.extras.insert(0, Input { coin: other.coin.clone(), signature_script: vec![] });
     layout.outputs.insert(
         FIRST_FREE,
         TransactionOutput::with_covenant(
             other.coin.utxo.amount,
-            Ots { public_key: chain.after(0) }.script_public_key(kit).unwrap(),
+            Ots { public_key: chain.after(0) }.script_public_key().unwrap(),
             Some(CovenantBinding::new(FIRST_FREE as u16, other.id)),
         ),
     );
@@ -318,9 +311,8 @@ fn two_sign(
     let m = sighash(&layout.unsigned(), &layout.entries(), FIRST_FREE);
     let signature = chain.key(0).sign(&m);
     layout.extras[0].signature_script =
-        signature_script(kit, &other.state, &layout.caller_ref(), chain.after(0), &signature)
-            .unwrap();
-    (layout.owner_signed(kit, front.1.key(0)), layout.entries())
+        signature_script(&other.state, &layout.caller_ref(), chain.after(0), &signature).unwrap();
+    (layout.owner_signed(front.1.key(0)), layout.entries())
 }
 
 #[test]
@@ -333,14 +325,12 @@ fn a_second_controller_may_sign_along() {
     // its own input, so the second controller adds nothing that the first has not signed and takes
     // nothing away. And the account still asks the controller it names, so the second one decides
     // nothing for the account. It uses up a key of its own chain.
-    let kit = kit();
     let chain = Chain::new(0x10, 3);
-    let (account, sigscheme) = open_account(&kit, 0x71, chain.head());
-    let coin = kit.deposit(account.id, 0x72, 10 * KAS);
+    let (account, sigscheme) = open_account(0x71, chain.head());
+    let coin = deposit(account.id, 0x72, 10 * KAS);
     let other = Chain::new(0x30, 2);
-    let second = open_ots(&kit, 0x75, other.head());
-    let (tx, entries) =
-        two_sign(&kit, &account, coin.clone(), (&sigscheme, &chain), (&second, &other));
+    let second = open_ots(0x75, other.head());
+    let (tx, entries) = two_sign(&account, coin.clone(), (&sigscheme, &chain), (&second, &other));
     // The account, the two controllers and the coin.
     assert_eq!((tx.inputs.len(), tx.outputs.len()), (4, 4));
     tx.assert_accepted(&entries);
@@ -348,17 +338,19 @@ fn a_second_controller_may_sign_along() {
     // The other half: the second controller in front of the one the account names, which signs at
     // input 2. The account finds its controller there by its covenant ID, with the reference to the
     // account, and every input passes as before.
-    let (tx, entries) =
-        two_sign(&kit, &account, coin.clone(), (&second, &other), (&sigscheme, &chain));
+    let (tx, entries) = two_sign(&account, coin.clone(), (&second, &other), (&sigscheme, &chain));
     assert_eq!(entries.len(), 4);
     tx.assert_accepted(&entries);
 
     // Without the one the account names, the second controller's signature opens nothing: the
     // account refuses, and nothing else does.
-    let layout = Raw::honest(
-        &kit,
-        &spend(&account, &second, other.after(0), vec![coin], vec![pay(10 * KAS - FEE)]),
-    );
-    let tx = layout.owner_signed(&kit, other.key(0));
+    let layout = Raw::honest(&spend(
+        &account,
+        &second,
+        other.after(0),
+        vec![coin],
+        vec![pay(10 * KAS - FEE)],
+    ));
+    let tx = layout.owner_signed(other.key(0));
     assert_rejected_only_at(&tx, &layout.entries(), AT_ACCOUNT);
 }

@@ -7,7 +7,7 @@ mod token_spends;
 
 pub use open_controller::OpenController;
 pub use spends::{
-    account_output, assert_rejected, controller_after, controller_output, honest, kit,
-    open_account, spend,
+    account_output, assert_rejected, controller_after, controller_output, honest, open_account,
+    spend,
 };
-pub use token_spends::{pointed_coin, refused_input, token_kit, token_spend, try_token_spend};
+pub use token_spends::{pointed_coin, refused_input, token_spend, try_token_spend};

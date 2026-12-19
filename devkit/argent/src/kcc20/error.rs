@@ -38,13 +38,6 @@ pub enum Error {
     #[error("a token must allow at least one input and one output")]
     NoRoom,
 
-    /// The coin at the outpoint is no output of a token program the kit knows, holding the stated
-    /// state.
-    #[error(
-        "input {0} is not an output of a token program this kit knows, holding the stated state"
-    )]
-    UnknownToken(TransactionOutpoint),
-
     /// The coin at the outpoint carries no covenant ID, and so belongs to no token.
     #[error("a token output carries a covenant ID, and {0} carries none")]
     Unbound(TransactionOutpoint),

@@ -60,13 +60,13 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` (`LiveExt`) reads it after a spend. `Schnorr::app` is the compiled script the crate ships, the app a kit is built over. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
+| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit-argent: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` (`LiveExt`) reads it after a spend. `Schnorr::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
 
 A wallet follows this flow:
 
 1. **Open.** `Schnorr::genesis` opens the sigscheme and
    `Schnorr::verify_genesis` checks the opening. Then the devkit opens
-   the account that names its covenant ID (`Kit::account_genesis` with
+   the account that names its covenant ID (`Schnorr::account_genesis` with
    `AccountExt::try_new`) and checks it (`AccountExt::verify_genesis`).
 2. **Pay.** `Spend::new(&account, &controller, next)` starts a `Spend`, where
    `next` is what the sigscheme holds afterwards: the same key, or a new
@@ -77,7 +77,7 @@ A wallet follows this flow:
    transaction and gives what the key signs, `Schnorr::sign` signs it
    with the caller's `Keypair` (the crate holds no key), and
    `TxContextExt::signature` puts the signature into the witness.
-   `Kit::assemble_relayable` builds the transaction and runs it.
+   `Spend::assemble_relayable` builds the transaction and runs it.
    `successors` gives the account and the sigscheme afterwards.
 3. **Change the controller.** `change_controller` points the account at
    another controller. The key approves that like any other part of the
@@ -91,24 +91,23 @@ input before it
 
 ```rust
 use argent_runtime::TxContext;
-use kaa_devkit_argent::{Controller, Kit, Spend, TxContextExt};
+use kaa_devkit_argent::{Controller, Spend, TxContextExt};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 
-let kit = Kit::new(&[Schnorr::app()?])?;
 let state = Schnorr::of_key(&keypair);
-let opening = state.genesis(&kit, &funding, signature_script, value, &[])?;
-let controller = state.verify_genesis(&kit, &opening)?;
+let opening = state.genesis(&funding, signature_script, value, &[])?;
+let controller = state.verify_genesis(&opening)?;
 
 // `account` is the opened account that names `controller.id`.
 let spend = Spend::new(&account, &controller, state).coins(coins);
 let context = TxContext::new()
-    .spend(&kit, &spend)?
+    .spend(&spend)?
     .output(payee, None, amount)
     .change(account.id, fee)?;
 // Every check of the transaction, then 64 bytes, the same for the same transaction.
-let signature = Schnorr::sign(&keypair, &spend.message(&kit, &context)?)?;
+let signature = Schnorr::sign(&keypair, &spend.message(&context)?)?;
 // Runs every input, checks the relay fee floor.
-let tx = kit.assemble_relayable(&context.signature(&spend, &signature)?)?;
+let tx = spend.assemble_relayable(&context.signature(&spend, &signature)?)?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

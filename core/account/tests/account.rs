@@ -21,10 +21,9 @@ use kaspa_txscript::{
 
 #[test]
 fn the_account_is_spent_beside_the_controller_it_names_and_comes_back() {
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x21);
+    let (account, controller) = open_account(0x21);
 
-    let (tx, entries) = spend(&kit, &account, &controller, Keep, &[], &[]);
+    let (tx, entries) = spend(&account, &controller, Keep, &[], &[]);
     tx.assert_accepted(&entries);
 
     // Output 0 continues the account: same ID, same state, same value.
@@ -35,19 +34,18 @@ fn the_account_is_spent_beside_the_controller_it_names_and_comes_back() {
     next.check().unwrap();
 
     // And again, from the successors.
-    let (tx, entries) = spend(&kit, &next, &controller_after(&controller, &tx), Keep, &[], &[]);
+    let (tx, entries) = spend(&next, &controller_after(&controller, &tx), Keep, &[], &[]);
     tx.assert_accepted(&entries);
 
     // The hand-built layout is the same transaction to the scripts.
-    let (inputs, outputs) = honest(&kit, &account, &controller, &[], &[]);
+    let (inputs, outputs) = honest(&account, &controller, &[], &[]);
     let (tx, entries) = raw(&inputs, &outputs);
     tx.assert_accepted(&entries);
 }
 
 #[test]
 fn the_account_is_not_spent_without_the_controller_it_names() {
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x31);
+    let (account, controller) = open_account(0x31);
     let returned = account_output(&account, &account.state, RESERVE, 0);
 
     // Beside an ordinary coin.
@@ -60,14 +58,14 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
 
     // Beside another open controller that receives the reference to the account. A controller is
     // one output, known by its ID. Its script is not what the account names.
-    let stranger = OpenController::open(&kit, 0x33);
+    let stranger = OpenController::open(0x33);
     assert_eq!(
         stranger.coin.utxo.script_public_key == controller.coin.utxo.script_public_key,
         stranger.state.tag == controller.state.tag
     );
     let (tx, entries) = raw(
         &[Input::account(&account, Keep), Input::controller(&stranger)],
-        &[returned, controller_output(&kit, &stranger, 1)],
+        &[returned, controller_output(&stranger, 1)],
     );
     assert_rejected(&tx, &entries, 0);
     tx.assert_passes(&entries, 1);
@@ -75,9 +73,8 @@ fn the_account_is_not_spent_without_the_controller_it_names() {
 
 #[test]
 fn the_controller_receives_the_reference_to_the_account() {
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x34);
-    let elsewhere = OpenController::open(&kit, 0x35);
+    let (account, controller) = open_account(0x34);
+    let elsewhere = OpenController::open(0x35);
     let moved = Account::try_new(elsewhere.id).unwrap();
     // The account at input 0 beside `controller_input`, the input of its controller. The account
     // comes back naming `next`, or closes.
@@ -89,7 +86,7 @@ fn the_controller_receives_the_reference_to_the_account() {
             ),
             None => (Input::account_pushing(&account, vec![0x00]), vec![]),
         };
-        let outputs = [back, vec![controller_output(&kit, &controller, 1)]].concat();
+        let outputs = [back, vec![controller_output(&controller, 1)]].concat();
         raw(&[spent, controller_input], &outputs)
     };
     let carrying = |index: usize, changed: bool| {
@@ -145,8 +142,7 @@ fn the_controller_receives_the_reference_to_the_account() {
 
 #[test]
 fn the_account_and_its_controller_stand_at_any_input() {
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x41);
+    let (account, controller) = open_account(0x41);
     let coin = |tag: u8| Input::ordinary(Coin::ordinary(tag, KAS));
     let change = || TransactionOutput::new(KAS - FEE, ScriptPublicKey::ordinary());
     // The controller beside an account at input `index` that is only spent.
@@ -159,7 +155,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
         &[
             change(),
             account_output(&account, &account.state, RESERVE, 1),
-            controller_output(&kit, &controller, 2),
+            controller_output(&controller, 2),
         ],
     );
     tx.assert_accepted(&entries);
@@ -169,7 +165,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
             change(),
             change(),
             account_output(&account, &account.state, RESERVE, 2),
-            controller_output(&kit, &controller, 3),
+            controller_output(&controller, 3),
         ],
     );
     tx.assert_accepted(&entries);
@@ -184,7 +180,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
             change(),
             account_output(&account, &account.state, RESERVE, 1),
             change(),
-            controller_output(&kit, &controller, 3),
+            controller_output(&controller, 3),
         ],
     );
     tx.assert_accepted(&entries);
@@ -192,10 +188,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
     // The controller in front of the account.
     let (tx, entries) = raw(
         &[asked_by(1), Input::account(&account, Keep)],
-        &[
-            controller_output(&kit, &controller, 0),
-            account_output(&account, &account.state, RESERVE, 1),
-        ],
+        &[controller_output(&controller, 0), account_output(&account, &account.state, RESERVE, 1)],
     );
     tx.assert_accepted(&entries);
 
@@ -203,10 +196,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
     // itself.
     let (tx, entries) = raw(
         &[asked_by(0), Input::account(&account, Keep)],
-        &[
-            controller_output(&kit, &controller, 0),
-            account_output(&account, &account.state, RESERVE, 1),
-        ],
+        &[controller_output(&controller, 0), account_output(&account, &account.state, RESERVE, 1)],
     );
     assert_rejected(&tx, &entries, 1);
 
@@ -217,7 +207,7 @@ fn the_account_and_its_controller_stand_at_any_input() {
         &[
             account_output(&account, &account.state, RESERVE, 1),
             change(),
-            controller_output(&kit, &controller, 2),
+            controller_output(&controller, 2),
         ],
     );
     tx.assert_accepted(&entries);
@@ -226,15 +216,14 @@ fn the_account_and_its_controller_stand_at_any_input() {
 
 #[test]
 fn the_account_comes_back_as_one_output_bound_to_it() {
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x51);
-    let coin = kit.deposit(account.id, 0x52, 5 * KAS);
+    let (account, controller) = open_account(0x51);
+    let coin = deposit(account.id, 0x52, 5 * KAS);
     let build = |outputs: &[TransactionOutput]| {
-        let (inputs, _) = honest(&kit, &account, &controller, std::slice::from_ref(&coin), &[]);
+        let (inputs, _) = honest(&account, &controller, std::slice::from_ref(&coin), &[]);
         raw(&inputs, outputs)
     };
     let returned = account_output(&account, &account.state, RESERVE, 0);
-    let controller_back = controller_output(&kit, &controller, 1);
+    let controller_back = controller_output(&controller, 1);
     let payment = TransactionOutput::new(5 * KAS - FEE, ScriptPublicKey::ordinary());
 
     let (tx, entries) = build(&[returned.clone(), controller_back.clone(), payment.clone()]);
@@ -283,13 +272,12 @@ fn the_account_comes_back_as_one_output_bound_to_it() {
 
 #[test]
 fn the_account_holds_what_its_witness_names_and_never_zero() {
-    let kit = kit();
-    let (account, first) = open_account(&kit, 0x61);
-    let second = OpenController::open(&kit, 0x62);
+    let (account, first) = open_account(0x61);
+    let second = OpenController::open(0x62);
 
     // Beside its controller the account takes whatever ID its witness gives. Whether that may
     // happen is for the controller to say, and an open controller says nothing.
-    let (tx, entries) = spend(&kit, &account, &first, ChangeController(second.id), &[], &[]);
+    let (tx, entries) = spend(&account, &first, ChangeController(second.id), &[], &[]);
     tx.assert_accepted(&entries);
     let next = account.next_account(ChangeController(second.id)).unwrap().unwrap();
     let moved = account.successor(&next, &tx).unwrap();
@@ -297,13 +285,13 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
     assert_eq!(moved.id, account.id);
 
     // From then on it follows the second controller, and not the first.
-    let (tx, entries) = spend(&kit, &moved, &second, Keep, &[], &[]);
+    let (tx, entries) = spend(&moved, &second, Keep, &[], &[]);
     tx.assert_accepted(&entries);
-    let leaving = spend(&kit, &account, &first, ChangeController(second.id), &[], &[]).0;
+    let leaving = spend(&account, &first, ChangeController(second.id), &[], &[]).0;
     let left = controller_after(&first, &leaving);
     let (tx, entries) = raw(
         &[Input::account(&moved, Keep), Input::controller(&left)],
-        &[account_output(&moved, &moved.state, RESERVE, 0), controller_output(&kit, &left, 1)],
+        &[account_output(&moved, &moved.state, RESERVE, 0), controller_output(&left, 1)],
     );
     assert_rejected(&tx, &entries, 0);
 
@@ -312,7 +300,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
         &[Input::account(&account, ChangeController(first.id)), Input::controller(&first)],
         &[
             account_output(&account, &Account::try_new(second.id).unwrap(), RESERVE, 0),
-            controller_output(&kit, &first, 1),
+            controller_output(&first, 1),
         ],
     );
     assert_rejected(&tx, &entries, 0);
@@ -330,7 +318,7 @@ fn the_account_holds_what_its_witness_names_and_never_zero() {
                 Account::default().script_public_key(),
                 Some(CovenantBinding::new(0, account.id)),
             ),
-            controller_output(&kit, &first, 1),
+            controller_output(&first, 1),
         ],
     );
     assert_rejected(&tx, &entries, 0);
@@ -345,8 +333,7 @@ fn the_controller_named_next_is_32_bytes() {
     // or 33 bytes is pushed as data and names no controller: it would freeze the account. A name of
     // 97 bytes makes `OpNop`, no push, and its bytes run as code: the successor would be a script
     // anybody can spend, and the coins at the address would go with it. The account refuses each.
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x31);
+    let (account, controller) = open_account(0x31);
     for next in [vec![0x77; 31], vec![0x77; 33], runs_as_code()] {
         let len = u8::try_from(next.len()).unwrap();
         let script = pay_to_script_hash_script(&[&[len][..], &next, &Account::CODE].concat());
@@ -362,7 +349,7 @@ fn the_controller_named_next_is_32_bytes() {
                     script,
                     Some(CovenantBinding::new(0, account.id)),
                 ),
-                controller_output(&kit, &controller, 1),
+                controller_output(&controller, 1),
             ],
         );
         assert_rejected(&tx, &entries, 0);

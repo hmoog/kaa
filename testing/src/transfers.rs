@@ -1,7 +1,7 @@
 //! The token inputs and the token outputs of the transfers of one transaction.
 
 use kaa_devkit_argent::{
-    Kit, Result,
+    Result,
     kcc20::{TokenOutput, Transfer},
 };
 use kaa_devkit_wallet::Coin;
@@ -11,15 +11,11 @@ use crate::{KAS, TOKEN_FEE, TokenOutputTestExt};
 
 /// The token outputs of `transfers` in a transaction whose token inputs start at input `first`: the
 /// first input of each transfer admits that transfer's outputs.
-pub fn tokens_created(
-    kit: &Kit<'_>,
-    transfers: &[Transfer],
-    first: usize,
-) -> Result<Vec<TransactionOutput>> {
+pub fn tokens_created(transfers: &[Transfer], first: usize) -> Result<Vec<TransactionOutput>> {
     let mut leader = first;
     let mut created = Vec::new();
     for transfer in transfers {
-        created.extend(transfer.created(kit, leader)?);
+        created.extend(transfer.created(leader)?);
         leader += transfer.inputs.len();
     }
     Ok(created)

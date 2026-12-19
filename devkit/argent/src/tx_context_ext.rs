@@ -1,13 +1,13 @@
-//! What the kit adds to an Argent transaction context.
+//! What the devkit adds to an Argent transaction context.
 
 use argent_runtime::{ContextInput, TxContext};
 use kaa_core_account::{Account, AccountOperation, Address};
 use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh};
 use kaspa_consensus_core::{Hash, tx::UtxoEntry};
 
-use crate::{Error, Kit, Result, SigScheme, Spend};
+use crate::{Error, Result, SigScheme, Spend};
 
-/// What the kit adds to a [`TxContext`]: the spend of an account and its signature, the account
+/// What the devkit adds to a [`TxContext`]: the spend of an account and its signature, the account
 /// itself, coins at its address and its change.
 pub trait TxContextExt: Sized {
     /// Append `spend`, after [`Spend::check`]: its inputs as the next inputs, in the order of
@@ -16,13 +16,13 @@ pub trait TxContextExt: Sized {
     /// input before it, its caller.
     ///
     /// The sigscheme's witness is left open. [`TxContextExt::signature`] closes it, and
-    /// [`Kit::assemble`] refuses a context in which it is open.
-    fn spend<S: SigScheme>(self, kit: &Kit<'_>, spend: &Spend<S>) -> Result<Self>;
+    /// [`Spend::assemble`] refuses a context in which it is open.
+    fn spend<S: SigScheme>(self, spend: &Spend<S>) -> Result<Self>;
 
     /// Put `signature` into the witness of the sigscheme of `spend`, which the context holds: the
     /// reference to the sigscheme's caller, then what the sigscheme writes for the signature
     /// ([`SigScheme::arguments`]). Whether `signature` is one over [`Spend::message`] of this
-    /// context is for the script to say, when [`Kit::assemble`] runs it.
+    /// context is for the script to say, when [`Spend::assemble`] runs it.
     fn signature<S: SigScheme>(self, spend: &Spend<S>, signature: &S::Signature) -> Result<Self>;
 
     /// Append `account` as the next input, with sequence zero, and, unless `operation` closes it,
@@ -42,8 +42,8 @@ pub trait TxContextExt: Sized {
 }
 
 impl TxContextExt for TxContext<'_> {
-    fn spend<S: SigScheme>(self, kit: &Kit<'_>, spend: &Spend<S>) -> Result<Self> {
-        spend.append(self, kit)
+    fn spend<S: SigScheme>(self, spend: &Spend<S>) -> Result<Self> {
+        spend.append(self)
     }
 
     fn signature<S: SigScheme>(self, spend: &Spend<S>, signature: &S::Signature) -> Result<Self> {

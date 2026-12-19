@@ -1,4 +1,4 @@
-//! Why the kit refuses.
+//! Why the devkit refuses.
 
 use std::num::TryFromIntError;
 
@@ -38,18 +38,6 @@ pub enum Error {
     /// spend.
     #[error("the next state is refused: {0}")]
     NextState(#[source] Box<Error>),
-
-    /// A kit is asked to hold no app.
-    #[error("a kit holds at least one app")]
-    NoApp,
-
-    /// The name of an actor is not qualified by its app.
-    #[error("{0} names no app")]
-    UnqualifiedActor(String),
-
-    /// No app of the kit holds the actor.
-    #[error("no app of this kit holds {0}")]
-    UnknownActor(String),
 
     /// The app has no contract of the name.
     #[error("missing contract {0}")]

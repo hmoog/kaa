@@ -3,10 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
-use kaa_devkit_argent::{
-    Kit,
-    kcc20::{Token, TokenCoin, TokenOutput, TokenState},
-};
+use kaa_devkit_argent::kcc20::{Token, TokenCoin, TokenOutput, TokenState};
 use kaa_devkit_wallet::{Coin, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
@@ -15,7 +12,7 @@ use kaspa_consensus_core::{
 
 use crate::{
     CoinTestExt, FEE, InputSigScriptTestExt, KAS, TokenCoinTestExt, TokenOutputTestExt,
-    TokenTestExt, TransactionTestExt, token_state_test_ext::x_only,
+    TokenTestExt, TransactionTestExt, build, token_state_test_ext::x_only,
 };
 
 /// A token of the reference program: its public minter and what is left of the supply.
@@ -31,7 +28,7 @@ pub struct Minter {
 impl Minter {
     /// Launch a token as the reference describes: a minter holding the whole supply as its
     /// allowance and a seed, in one genesis group.
-    pub fn launch(kit: &Kit<'_>, tag: u8) -> Self {
+    pub fn launch(tag: u8) -> Self {
         let supply = 21 * Self::LIMIT;
         let funding = Coin::ordinary(tag, 2 * KAS + FEE);
         let seed = format!("{}::TokenSeed", Self::app());
@@ -51,7 +48,7 @@ impl Minter {
                 state! { owner: x_only(&[0x4d; 32]), extension_commitment: Token::EXTENSION },
                 KAS,
             );
-        let mut tx = kit.build(&context).unwrap();
+        let mut tx = build(&[&Token::reference().artifact], &context).unwrap();
         tx.commit_storage_mass(std::slice::from_ref(&funding.utxo)).unwrap();
         let coin = Coin::from_output(&tx, 0).unwrap();
         Self { token_id: coin.utxo.covenant_id.unwrap(), coin, remaining: supply }
@@ -59,18 +56,13 @@ impl Minter {
 
     /// Mint `state.amount` tokens into a new output holding `state`. Anyone can: the minter is
     /// public and asks nobody.
-    pub fn mint(&mut self, kit: &Kit<'_>, tag: u8, state: TokenState) -> TokenCoin {
-        let (tx, _) = self.mint_tx(kit, tag, state);
+    pub fn mint(&mut self, tag: u8, state: TokenState) -> TokenCoin {
+        let (tx, _) = self.mint_tx(tag, state);
         TokenCoin::from_output(&tx, 1, state)
     }
 
     /// The minting transaction and its spent entries. The new token output is output 1.
-    pub fn mint_tx(
-        &mut self,
-        kit: &Kit<'_>,
-        tag: u8,
-        state: TokenState,
-    ) -> (Transaction, Vec<UtxoEntry>) {
+    pub fn mint_tx(&mut self, tag: u8, state: TokenState) -> (Transaction, Vec<UtxoEntry>) {
         let funding = Coin::ordinary(tag, TokenOutput::SOMPI + FEE);
         let left = self.remaining - state.amount;
         let binding = CovenantBinding::new(0, self.token_id);
@@ -91,7 +83,7 @@ impl Minter {
                 binding,
                 TokenOutput::SOMPI,
             );
-        let mut tx = kit.build(&context).unwrap();
+        let mut tx = build(&[&Token::reference().artifact], &context).unwrap();
         let entries = vec![self.coin.utxo.clone(), funding.utxo];
         tx.commit_storage_mass(&entries).unwrap();
         tx.assert_accepted(&entries);

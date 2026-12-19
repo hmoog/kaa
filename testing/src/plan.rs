@@ -4,7 +4,7 @@ use std::ops::{Deref, DerefMut};
 
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, AccountOperation};
-use kaa_devkit_argent::{Kit, Result, SigScheme, Spend, TxContextExt, kcc20::Transfer};
+use kaa_devkit_argent::{Result, SigScheme, Spend, TxContextExt, kcc20::Transfer};
 use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
 use kaspa_consensus_core::{
     Hash,
@@ -163,7 +163,7 @@ impl<S: SigScheme> Plan<S> {
 
     /// The transaction without witnesses, compute budgets or storage mass, laid out by hand and
     /// with no check of the spend: what the engine's signing hash covers.
-    pub fn unsigned(&self, kit: &Kit<'_>) -> Result<Transaction> {
+    pub fn unsigned(&self) -> Result<Transaction> {
         let spend = &self.spend;
 
         // The successors of the account and of each policy, bound to their inputs.
@@ -176,7 +176,7 @@ impl<S: SigScheme> Plan<S> {
         }
 
         // The signing controller's successor.
-        let script = spend.next_state.script_public_key(kit)?;
+        let script = spend.next_state.script_public_key()?;
         let sigscheme = &spend.sigscheme;
         outputs.push(sigscheme.coin.successor_output(
             script,
@@ -187,7 +187,7 @@ impl<S: SigScheme> Plan<S> {
         // The plan's outputs, then the token outputs of each transfer.
         outputs.extend(self.outputs.iter().cloned());
         let first = self.first_free() + spend.coins.len();
-        outputs.extend(tokens_created(kit, &spend.transfers, first)?);
+        outputs.extend(tokens_created(&spend.transfers, first)?);
 
         // The inputs, without witnesses or compute budgets.
         let inputs = spend
@@ -243,8 +243,8 @@ impl<S: SigScheme> Plan<S> {
 impl<S: SigScheme> Plan<S> {
     /// The transaction as an Argent context: the spend appended to an empty context
     /// ([`TxContextExt::spend`]), its witness open, and the plan's outputs laid in.
-    pub fn context(&self, kit: &Kit<'_>) -> Result<TxContext<'static>> {
-        let mut context = TxContext::new().lock_time(self.lock_time).spend(kit, &self.spend)?;
+    pub fn context(&self) -> Result<TxContext<'static>> {
+        let mut context = TxContext::new().lock_time(self.lock_time).spend(&self.spend)?;
 
         // The plan's outputs, laid in after the successors.
         let added = self
@@ -264,47 +264,42 @@ impl<S: SigScheme> Plan<S> {
 
     /// What the signing controller's key signs for the spend in this transaction, after every check
     /// of the spend and of the transaction ([`Spend::message`]).
-    pub fn message(&self, kit: &Kit<'_>) -> Result<S::Message> {
-        self.spend.message(kit, &self.context(kit)?)
+    pub fn message(&self) -> Result<S::Message> {
+        self.spend.message(&self.context()?)
     }
 
     /// The engine's signing hash of the signing controller's input, hash type "all", after every
     /// check of the spend and of the transaction: what a signature over this plan covers.
-    pub fn signing_hash(&self, kit: &Kit<'_>) -> Result<Word> {
-        self.message(kit)?;
-        Ok(self.unsigned(kit)?.signing_hash(&self.entries(), self.sigscheme_index())?)
+    pub fn signing_hash(&self) -> Result<Word> {
+        self.message()?;
+        Ok(self.unsigned()?.signing_hash(&self.entries(), self.sigscheme_index())?)
     }
 
     /// The signature by `key` over [`Plan::message`], after every check of the spend and of the
     /// transaction. Whether `key` is the one the signing controller holds is for its script to say.
-    pub fn sign(&self, kit: &Kit<'_>, key: &S::Key) -> Result<S::Signature> {
-        S::sign(key, &self.message(kit)?)
+    pub fn sign(&self, key: &S::Key) -> Result<S::Signature> {
+        S::sign(key, &self.message()?)
     }
 
-    /// Build the transaction with [`Kit::assemble`], with the signature `sign` makes over
+    /// Build the transaction with [`Spend::assemble`], with the signature `sign` makes over
     /// [`Plan::message`].
     pub fn assemble_with(
         &self,
-        kit: &Kit<'_>,
         sign: impl Fn(&S::Message) -> Result<S::Signature>,
     ) -> Result<Transaction> {
-        self.assemble(kit, &sign(&self.message(kit)?)?)
+        self.assemble(&sign(&self.message()?)?)
     }
 
     /// Build the transaction with `signature` in the witness, whatever it was made over
-    /// ([`TxContextExt::signature`], [`Kit::assemble`]).
-    pub fn assemble(&self, kit: &Kit<'_>, signature: &S::Signature) -> Result<Transaction> {
-        kit.assemble(&self.context(kit)?.signature(&self.spend, signature)?)
+    /// ([`TxContextExt::signature`], [`Spend::assemble`]).
+    pub fn assemble(&self, signature: &S::Signature) -> Result<Transaction> {
+        self.spend.assemble(&self.context()?.signature(&self.spend, signature)?)
     }
 
     /// As [`Plan::assemble`], and require what a node's mempool would
-    /// ([`Kit::assemble_relayable`]).
-    pub fn assemble_relayable(
-        &self,
-        kit: &Kit<'_>,
-        signature: &S::Signature,
-    ) -> Result<Transaction> {
-        kit.assemble_relayable(&self.context(kit)?.signature(&self.spend, signature)?)
+    /// ([`Spend::assemble_relayable`]).
+    pub fn assemble_relayable(&self, signature: &S::Signature) -> Result<Transaction> {
+        self.spend.assemble_relayable(&self.context()?.signature(&self.spend, signature)?)
     }
 }
 

@@ -1,4 +1,4 @@
-//! What the kit asks of a compiled app.
+//! What the devkit asks of a compiled app.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use silverscript_abi::encode_entry_sig_script;
 
 use crate::{Error, Result};
 
-/// What the kit asks of a compiled Argent app ([`Artifact`]).
+/// What the devkit asks of a compiled Argent app ([`Artifact`]).
 pub trait ArtifactExt {
     /// The signature script that spends an output of `contract`, holding `state`, through `entry`
     /// with `args`: what [`TxBuilder`] builds for an actor input.

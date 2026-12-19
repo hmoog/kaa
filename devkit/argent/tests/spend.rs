@@ -12,7 +12,7 @@
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
-    Error, Kit, LiveExt, Spend, TxContextExt,
+    Error, LiveExt, Spend, TxContextExt,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AddressExt, Coin, Error as WalletError, Live, P2sh, TransactionExt};
@@ -27,8 +27,6 @@ type Plan = kaa_testing::Plan<OpenController>;
 
 /// An account that names an open controller directly, with one coin of [`DEPOSIT`] at its address.
 struct Scene {
-    /// A kit over the open controller's app alone.
-    kit: Kit<'static>,
     /// The account.
     account: Live<Account>,
     /// The open controller the account names.
@@ -39,10 +37,9 @@ struct Scene {
 
 /// The scene. `tag` picks the funding coins, so two scenes of two tags share nothing.
 fn scene(tag: u8) -> Scene {
-    let kit = kit();
-    let (account, controller) = open_account(&kit, tag);
-    let coin = kit.deposit(account.id, tag, DEPOSIT);
-    Scene { kit, account, controller, coin }
+    let (account, controller) = open_account(tag);
+    let coin = deposit(account.id, tag, DEPOSIT);
+    Scene { account, controller, coin }
 }
 
 impl Scene {
@@ -56,7 +53,7 @@ impl Scene {
     /// 6 KAS to whoever built the transaction and the rest, less the fee, back at the account's
     /// address.
     fn payment(&self) -> Plan {
-        let change = self.kit.change(self.account.id, DEPOSIT - 6 * KAS - FEE);
+        let change = change_at(self.account.id, DEPOSIT - 6 * KAS - FEE);
         self.plan(vec![pay(6 * KAS), change])
     }
 }
@@ -70,18 +67,17 @@ fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
     // account's address that holds what the inputs hold beyond the outputs and the fee, and refuses
     // a fee the inputs do not hold.
     let scene = scene(0x3e);
-    let kit = &scene.kit;
     let spend = scene.plan(vec![]).spend;
     let paying = || {
-        let context = TxContext::new().spend(kit, &spend).unwrap();
+        let context = TxContext::new().spend(&spend).unwrap();
         context.output(ScriptPublicKey::ordinary(), None, 6 * KAS)
     };
 
     let context = paying().change(scene.account.id, FEE).unwrap();
     let entries = context.entries();
-    assert_refused!(kit.assemble_relayable(&context), Error::Unsigned);
-    spend.message(kit, &context).unwrap();
-    let tx = kit.assemble_relayable(&context.signature(&spend, &()).unwrap()).unwrap();
+    assert_refused!(spend.assemble_relayable(&context), Error::Unsigned);
+    spend.message(&context).unwrap();
+    let tx = spend.assemble_relayable(&context.signature(&spend, &()).unwrap()).unwrap();
     tx.assert_accepted(&entries);
     assert_eq!(tx.fee(&entries).unwrap(), FEE);
     assert_eq!(tx.outputs[AT_CHANGE].value, DEPOSIT - 6 * KAS - FEE);
@@ -89,7 +85,7 @@ fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
         tx.outputs[AT_CHANGE].script_public_key,
         Address::try_new(scene.account.id).unwrap().script_public_key()
     );
-    assert_eq!(tx.id(), scene.payment().assemble_relayable(kit, &()).unwrap().id());
+    assert_eq!(tx.id(), scene.payment().assemble_relayable(&()).unwrap().id());
 
     let short = paying().change(scene.account.id, DEPOSIT - 6 * KAS + 1);
     assert_refused!(short, Error::InsufficientFunds);
@@ -102,11 +98,10 @@ fn a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_ta
     // address that it does not take: under the signature, either would move. An ordinary coin
     // beside the spend is the payer's business, and the spend gives its message for it.
     let scene = scene(0x3a);
-    let kit = &scene.kit;
     let spend = scene.payment().spend;
     // The spend, then `coin`, and all of it paid out to whoever built the transaction.
     let beside = |coin: &Coin, at_address: bool| {
-        let context = TxContext::new().spend(kit, &spend).unwrap();
+        let context = TxContext::new().spend(&spend).unwrap();
         let context = match at_address {
             true => context.coin(scene.account.id, coin).unwrap(),
             false => context.input(coin.outpoint, coin.utxo.clone(), InputSigScript::ordinary(), 0),
@@ -116,15 +111,15 @@ fn a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_ta
 
     let context = beside(&Coin::ordinary(0x3b, KAS), false);
     let entries = context.entries();
-    spend.message(kit, &context).unwrap();
+    spend.message(&context).unwrap();
     let context = context.signature(&spend, &()).unwrap();
-    kit.assemble(&context).unwrap().assert_accepted(&entries);
+    spend.assemble(&context).unwrap().assert_accepted(&entries);
 
-    let untaken = kit.deposit(scene.account.id, 0x3c, DEPOSIT);
-    assert_refused!(spend.message(kit, &beside(&untaken, true)), Error::UntakenCoin(3));
-    let stranger = OpenController::open(kit, 0x3d);
+    let untaken = deposit(scene.account.id, 0x3c, DEPOSIT);
+    assert_refused!(spend.message(&beside(&untaken, true)), Error::UntakenCoin(3));
+    let stranger = OpenController::open(0x3d);
     let foreign = beside(&stranger.coin, false);
-    assert_refused!(spend.message(kit, &foreign), Error::ForeignCovenant(3));
+    assert_refused!(spend.message(&foreign), Error::ForeignCovenant(3));
 }
 
 #[test]
@@ -135,13 +130,12 @@ fn a_spend_may_close_the_account_for_good() {
     // The controller comes back as ever. The library has no successor of the account to give, and a
     // spend that is given a next controller afterwards closes no longer.
     let scene = scene(0x19);
-    let kit = &scene.kit;
     let plan = scene.plan(vec![pay(RESERVE + DEPOSIT - FEE)]).close();
     assert_eq!(
         (plan.sigscheme_index(), plan.first_free(), plan.first_output(), plan.output_count()),
         (AT_CONTROLLER, FIRST_FREE, 1, 2)
     );
-    let tx = plan.assemble(kit, &()).unwrap();
+    let tx = plan.assemble(&()).unwrap();
     let entries = plan.entries();
     tx.assert_accepted(&entries);
     assert_eq!(tx.outputs.len(), 2);
@@ -153,7 +147,7 @@ fn a_spend_may_close_the_account_for_good() {
     assert_refused!(plan.successors(&tx), Error::Closed);
 
     let named = plan.clone().change_controller(scene.controller.id);
-    named.check(kit).unwrap();
+    named.check().unwrap();
     assert_eq!(named.next_account().unwrap(), Some(scene.account.state));
 }
 
@@ -166,7 +160,6 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
     // With the ID made for the place the order gives it, the transaction is built and every input
     // passes.
     let scene = scene(0x40);
-    let kit = &scene.kit;
     let started = |at: u32| {
         let script = ScriptPublicKey::other();
         let id = covenant_id(
@@ -180,18 +173,18 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
         }
     };
     let with = |output: TransactionOutput| {
-        scene.plan(vec![pay(5 * KAS), kit.change(scene.account.id, 4 * KAS - FEE), output])
+        scene.plan(vec![pay(5 * KAS), change_at(scene.account.id, 4 * KAS - FEE), output])
     };
     // In the builder's order the new output stands at output 4.
     let laid = with(started(4));
-    laid.assemble(kit, &()).unwrap().assert_accepted(&laid.entries());
+    laid.assemble(&()).unwrap().assert_accepted(&laid.entries());
 
     // The same output first.
     let first = vec![4, 0, 1, 2, 3];
     let moved = with(started(4)).output_order(first.clone());
-    assert_refused!(moved.message(kit), Error::Wallet(WalletError::Engine(_)));
+    assert_refused!(moved.message(), Error::Wallet(WalletError::Engine(_)));
     let placed = with(started(0)).output_order(first);
-    placed.assemble(kit, &()).unwrap().assert_accepted(&placed.entries());
+    placed.assemble(&()).unwrap().assert_accepted(&placed.entries());
 }
 
 #[test]
@@ -204,19 +197,19 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
     // outputs. Of their 120 orders, the library builds the 60 that keep the two token outputs in
     // the order of the transfer, and every input passes. It refuses the other 60 before anything is
     // signed. Laid out by hand, each of those is refused by the token's leader.
-    let kit = token_kit();
-    let (account, controller) = open_account(&kit, 0x91);
-    let coin = kit.deposit(account.id, 0x93, DEPOSIT);
-    let mut minter = Minter::launch(&kit, 0x94);
-    let held = minter.mint(&kit, 0x95, TokenState::held_by(account.id, 500, Token::EXTENSION));
+    let (account, controller) = open_account(0x91);
+    let coin = deposit(account.id, 0x93, DEPOSIT);
+    let mut minter = Minter::launch(0x94);
+    let held = minter.mint(0x95, TokenState::held_by(account.id, 500, Token::EXTENSION));
     let transfer = Transfer {
+        token: Token::reference(),
         inputs: vec![held],
         outputs: vec![
             TokenOutput::of(TokenState::key_held(&ALICE, 300)),
             TokenOutput::of(TokenState::held_by(account.id, 200, Token::EXTENSION)),
         ],
     };
-    let outputs = vec![kit.change(account.id, DEPOSIT - TOKEN_FEE - TokenOutput::SOMPI)];
+    let outputs = vec![change_at(account.id, DEPOSIT - TOKEN_FEE - TokenOutput::SOMPI)];
     let plan = Plan::new(Spend::new(&account, &controller, controller.state))
         .coins(vec![coin])
         .outputs(outputs)
@@ -229,7 +222,7 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
         let at = |builder: usize| order.iter().position(|place| *place == builder).unwrap();
         let ordered = plan.clone().output_order(order.clone());
         if at(first) < at(second) {
-            let tx = ordered.assemble_relayable(&kit, &()).unwrap();
+            let tx = ordered.assemble_relayable(&()).unwrap();
             tx.assert_accepted(&entries);
             for builder in [first, second] {
                 assert_eq!(
@@ -239,13 +232,13 @@ fn token_outputs_stand_anywhere_in_the_order_of_their_transfer() {
             }
             kept += 1;
         } else {
-            assert_refused!(ordered.message(&kit), Error::TransferOrder);
+            assert_refused!(ordered.message(), Error::TransferOrder);
             // The same transaction with the two token outputs the other way round, built by the
             // library, then exchanged.
             let mut swapped = order.clone();
             swapped.swap(at(first), at(second));
             let other = plan.clone().output_order(swapped);
-            let mut tx = other.assemble_relayable(&kit, &()).unwrap();
+            let mut tx = other.assemble_relayable(&()).unwrap();
             tx.outputs.swap(at(first), at(second));
             tx.finalize();
             tx.assert_refused_by(&entries, &[leader]);

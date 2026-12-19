@@ -76,7 +76,7 @@ use std::{
 };
 
 use argent_runtime::TxContext;
-use kaa_devkit_argent::{Kit, Spend, TxContextExt};
+use kaa_devkit_argent::{Spend, TxContextExt};
 use kaa_devkit_wallet::Word;
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature, Signer, SigningRequest};
 use kaspa_consensus_core::tx::Transaction;
@@ -175,13 +175,8 @@ impl Journal {
     /// ([`Spend::message`]). It is bound, and the transaction stored beside the reservation, only
     /// after the complete transaction has passed the script engine, its mass limits and the default
     /// relay fee floor. A transaction that fails leaves the key free.
-    pub fn authorize(
-        &self,
-        kit: &Kit<'_>,
-        spend: &Spend<Ots>,
-        context: TxContext<'_>,
-    ) -> Result<Authorized> {
-        let message = spend.message(kit, &context)?;
+    pub fn authorize(&self, spend: &Spend<Ots>, context: TxContext<'_>) -> Result<Authorized> {
+        let message = spend.message(&context)?;
         let slot = self.slot(message.public_key)?;
         self.check_successor(slot, message.next_public_key)?;
         if self.binding(slot)?.is_some_and(|bound| bound.message != message.sighash) {
@@ -190,7 +185,7 @@ impl Journal {
         self.check_order(slot)?;
         // Whatever is signed for a transaction that does not run is dropped with this call.
         let signature = self.key(slot, message.public_key)?.sign(&message.sighash);
-        let transaction = kit.assemble_relayable(&context.signature(spend, &signature)?)?;
+        let transaction = spend.assemble_relayable(&context.signature(spend, &signature)?)?;
         self.reserve(slot, &message.sighash, &serde_json::to_vec(&transaction)?)?;
         Ok(Authorized { signature, transaction })
     }
@@ -204,18 +199,13 @@ impl Journal {
     ///
     /// The key is bound without the transaction being run: a spend whose transaction can never
     /// confirm uses the key up all the same.
-    pub fn sign(
-        &self,
-        kit: &Kit<'_>,
-        spend: &Spend<Ots>,
-        context: &TxContext<'_>,
-    ) -> Result<Signature> {
-        let message = spend.message(kit, context)?;
+    pub fn sign(&self, spend: &Spend<Ots>, context: &TxContext<'_>) -> Result<Signature> {
+        let message = spend.message(context)?;
         let slot = self.slot(message.public_key)?;
         self.check_successor(slot, message.next_public_key)?;
         self.check_order(slot)?;
         let key = self.key(slot, message.public_key)?;
-        let unsigned = kit.build_unsigned(context).map_err(kaa_devkit_argent::Error::from)?.tx;
+        let unsigned = spend.unsigned(context)?;
         self.reserve(slot, &message.sighash, &serde_json::to_vec(&unsigned)?)?;
         Ok(key.sign(&message.sighash))
     }

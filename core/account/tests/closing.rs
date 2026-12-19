@@ -31,8 +31,7 @@ fn a_closed_account_does_not_come_back() {
     // under its ID comes out of it. The first is one that anybody can spend: with it anybody would
     // take the coins at the address, which asks for nothing but an input that carries the ID. The
     // second holds the account's own script. The account refuses both.
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x81);
+    let (account, controller) = open_account(0x81);
     let loose = TransactionOutput::with_covenant(
         RESERVE,
         pay_to_script_hash_script(&[Op1]),
@@ -41,7 +40,7 @@ fn a_closed_account_does_not_come_back() {
     for back in [loose, account_output(&account, &account.state, RESERVE, 0)] {
         let (tx, entries) = raw(
             &[Input::account(&account, Close), asked_about_a_change(&controller)],
-            &[back, controller_output(&kit, &controller, 1)],
+            &[back, controller_output(&controller, 1)],
         );
         assert_rejected(&tx, &entries, 0);
     }
@@ -52,9 +51,8 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     // Beside its controller the account closes. Its reserve and the coin at its address go wherever
     // the transaction sends them, and no output carries its ID afterwards. A coin paid to the
     // address afterwards is released by nothing: no input carries the ID.
-    let kit = kit();
-    let (account, controller) = open_account(&kit, 0x91);
-    let coin = kit.deposit(account.id, 0x92, 5 * KAS);
+    let (account, controller) = open_account(0x91);
+    let coin = deposit(account.id, 0x92, 5 * KAS);
     let closes = |signature_script: Vec<u8>| {
         raw(
             &[
@@ -62,7 +60,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
                 asked_about_a_change(&controller),
                 Input::address(account.id, coin.clone()),
             ],
-            &[controller_output(&kit, &controller, 1), taken(RESERVE + 5 * KAS - FEE)],
+            &[controller_output(&controller, 1), taken(RESERVE + 5 * KAS - FEE)],
         )
     };
     let (tx, entries) = closes(account.state.signature_script(Close).to_vec());
@@ -74,7 +72,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     );
     account.check_closed(&tx, &entries, 0).unwrap();
 
-    let late = kit.deposit(account.id, 0x93, 5 * KAS);
+    let late = deposit(account.id, 0x93, 5 * KAS);
     let (tx, entries) = raw(&[Input::address(account.id, late)], &[taken(5 * KAS - FEE)]);
     assert_rejected(&tx, &entries, 0);
 
@@ -94,7 +92,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
 
     // Without its controller it does not close, nor beside its controller when the caller reference
     // says the account stays as it is.
-    let (account, controller) = open_account(&kit, 0x94);
+    let (account, controller) = open_account(0x94);
     let (tx, entries) = raw(
         &[Input::account(&account, Close), Input::ordinary(Coin::ordinary(0x95, KAS))],
         &[taken(RESERVE + KAS - FEE)],
@@ -102,7 +100,7 @@ fn a_close_takes_the_account_and_its_coins_once_and_for_good() {
     assert_rejected(&tx, &entries, 0);
     let (tx, entries) = raw(
         &[Input::account(&account, Close), Input::controller(&controller)],
-        &[taken(RESERVE - FEE), controller_output(&kit, &controller, 1)],
+        &[taken(RESERVE - FEE), controller_output(&controller, 1)],
     );
     assert_rejected(&tx, &entries, 0);
 }

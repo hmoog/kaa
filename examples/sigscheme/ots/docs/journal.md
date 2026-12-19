@@ -81,8 +81,8 @@ let state = Ots { public_key: journal.head() };                // open the sigsc
 
 let spend = Spend::new(&account, &sigscheme, journal.next(&sigscheme.state)?).coins(coins);
 // The spend is laid in with the witness of the sigscheme open.
-let context = TxContext::new().spend(&kit, &spend)?.output(payee, None, amount);
-let authorized = journal.authorize(&kit, &spend, context)?;   // signs, runs, binds one key
+let context = TxContext::new().spend(&spend)?.output(payee, None, amount);
+let authorized = journal.authorize(&spend, context)?;   // signs, runs, binds one key
 ```
 
 | Function | What it does |
@@ -93,8 +93,8 @@ let authorized = journal.authorize(&kit, &spend, context)?;   // signs, runs, bi
 | `Journal::next(now)` | What a sigscheme holding `now` holds after its key signs: the next public key of the chain. Refused for the last key, which installs a replacement through `next_public_key`. |
 | `Journal::next_public_key(public_key, replacement)` | The public key that follows `public_key` in the chain: what the spend by the key with `public_key` installs. |
 | `Journal::sign_request(message)` | The signature over a message its key is bound to: the one the journal released for it. The journal is the key of the sigscheme (`SigScheme::sign`), and as that it signs with no free key. |
-| `Journal::authorize(kit, spend, context)` | Have the spend check the transaction, sign in memory, run the signed transaction, bind the key, return the transaction. The way to sign. |
-| `Journal::sign(kit, spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Asked again for the same transaction, it gives the same signature. |
+| `Journal::authorize(spend, context)` | Have the spend check the transaction, sign in memory, run the signed transaction, bind the key, return the transaction. The way to sign. |
+| `Journal::sign(spend, context)` | Check the spend and the transaction and bind the key without running the transaction. A transaction that can never confirm uses the key up all the same. Asked again for the same transaction, it gives the same signature. |
 | `Journal::pending(public_key)` | The stored transaction of a bound key, to send an interrupted payment again. |
 | `Journal::status(public_key)` | Where a public key, or with `None` the head, sits in the chain, and whether its key is bound. |
 

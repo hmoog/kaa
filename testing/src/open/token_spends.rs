@@ -2,35 +2,25 @@
 //! reference implementation's: its source, read from its checkout under `upstream/` and used as it
 //! is.
 
-use argent_runtime::{BuilderError, TxContext};
+use argent_runtime::{Artifact, BuilderError, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep};
-use kaa_devkit_argent::{
-    Controller, Kit, TxContextExt,
-    kcc20::{Token, Transfer},
-};
+use kaa_devkit_argent::{Controller, TxContextExt, kcc20::Transfer};
 use kaa_devkit_wallet::{Coin, Live, TransactionExt};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 use kaspa_txscript_errors::TxScriptError;
 
 use super::OpenController;
-use crate::{TokenTestExt, caller_at, token_coins};
-
-/// The kit of a wallet that also knows the token program. The controllers are still open
-/// controllers.
-pub fn token_kit() -> Kit<'static> {
-    Kit::holding(&[OpenController::app().unwrap()], &[Token::reference()]).unwrap()
-}
+use crate::{build, caller_at, token_coins};
 
 /// [`try_token_spend`] in the usual layout, for a transaction that must build.
 pub fn token_spend(
-    kit: &Kit<'_>,
     account: &Live<Account>,
     controller: &Live<OpenController>,
     coins: &[Coin],
     outputs: &[TransactionOutput],
     transfers: &[Transfer],
 ) -> (Transaction, Vec<UtxoEntry>) {
-    try_token_spend(kit, account, controller, coins, outputs, transfers, pointed_coin(coins.len()))
+    try_token_spend(account, controller, coins, outputs, transfers, pointed_coin(coins.len()))
         .unwrap()
 }
 
@@ -42,7 +32,6 @@ pub fn token_spend(
 /// transaction. It returns the transaction and its spent entries, or the error that names the first
 /// input whose script refused.
 pub fn try_token_spend(
-    kit: &Kit<'_>,
     account: &Live<Account>,
     controller: &Live<OpenController>,
     coins: &[Coin],
@@ -74,9 +63,11 @@ pub fn try_token_spend(
         context = context.output(output.script_public_key.clone(), output.covenant, output.value);
     }
     for transfer in transfers {
-        context = transfer.append(context, kit, account.id, coin).unwrap();
+        context = transfer.append(context, account.id, coin).unwrap();
     }
-    let mut tx = kit.build(&context)?;
+    let tokens: Vec<&Artifact> =
+        transfers.iter().map(|transfer| &transfer.token.artifact).collect();
+    let mut tx = build(&tokens, &context)?;
     let entries: Vec<UtxoEntry> = [&account.coin, &controller.coin]
         .into_iter()
         .chain(coins)
