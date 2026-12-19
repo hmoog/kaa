@@ -2,7 +2,7 @@
 
 use argent_runtime::ArgValue;
 
-use crate::{Controller, Result, Spend, wallet::Word};
+use crate::{Controller, Result, Spend, Word};
 
 /// A controller that checks a signature and names no other controller, and signs a spend: the one
 /// the account's path ends in. Its crate says what its key signs, how it signs, what its witness

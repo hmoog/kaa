@@ -71,7 +71,7 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `SlhDsa` | What the sigscheme holds: the key. `SlhDsa::of_key` takes it from a `slh_dsa::SigningKey<Sha2_128s>`. It is a `Controller` of kaa-devkit: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<SlhDsa>`, whose `successor` (`LiveExt`) reads it after a spend. `SlhDsa::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too: its key is that signing key, and `SlhDsa::sign` its signature. `PARAMETER_SET` is the number the script hands `OpSphincs`, and `SIGNATURE_LEN` the length of a signature. |
+| `SlhDsa` | What the sigscheme holds: the key. `SlhDsa::of_key` takes it from a `slh_dsa::SigningKey<Sha2_128s>`. It is a `Controller` of kaa-devkit: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<SlhDsa>`, whose `successor` reads it after a spend. `SlhDsa::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too: its key is that signing key, and `SlhDsa::sign` its signature. `PARAMETER_SET` is the number the script hands `OpSphincs`, and `SIGNATURE_LEN` the length of a signature. |
 
 A wallet follows the flow of the
 [Schnorr sigscheme](../schnorr/README.md#using-it), with this key in

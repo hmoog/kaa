@@ -3,10 +3,7 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Address, CallerRef};
-use kaa_devkit::{
-    Controller, Error as DevkitError,
-    wallet::{Coin, Error as WalletError, P2sh, TransactionExt},
-};
+use kaa_devkit::{Coin, Controller, Error as DevkitError, P2sh, TransactionExt};
 use kaa_examples_sigscheme_ots_contract::{Ots, SigningRequest};
 use kaa_examples_sigscheme_ots_testing::*;
 use kaa_testing::Measurement;
@@ -56,7 +53,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let (account, sigscheme) = (next_account, next_sigscheme);
 
     // The change is a coin like any other deposit.
-    let change_coin = kaa_devkit::wallet::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
+    let change_coin = kaa_devkit::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let plan = spend(
         &account,
         &sigscheme,
@@ -222,7 +219,7 @@ fn the_key_points_the_account_at_another_controller() {
 
     // The old chain has a key left and no account any more. The library refuses to sign with it,
     // and the account's script refuses the transaction if it is built anyway.
-    let coin = kaa_devkit::wallet::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
+    let coin = kaa_devkit::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
     let late =
         spend(&moved, &left_behind, chain.head(), vec![coin.clone()], vec![pay(4 * KAS - 2 * FEE)]);
     assert_refused!(late.message(), DevkitError::NotNamed(id) if id == left_behind.id);
@@ -237,11 +234,11 @@ fn the_key_points_the_account_at_another_controller() {
     // An account does not name itself, and not zero. The account's script refuses zero, and the
     // library signs neither move.
     for (wrong, why) in
-        [(account.id, WalletError::NamesItself), (Default::default(), WalletError::ZeroController)]
+        [(account.id, DevkitError::NamesItself), (Default::default(), DevkitError::ZeroController)]
     {
         let plan =
             spend(&account, &sigscheme, chain.after(0), vec![], vec![]).change_controller(wrong);
-        assert_refused!(plan.message(), DevkitError::Wallet(refusal) if refusal == why);
+        assert_refused!(plan.message(), == why);
     }
 }
 
@@ -286,7 +283,7 @@ fn the_library_pays_no_output_that_nobody_can_spend_and_makes_every_successor_it
     };
     assert_refused!(
         continuing(CovenantBinding::new(0, account.id)).message(),
-        DevkitError::Wallet(WalletError::Successors { id, input: 0, count: 2 }) if id == account.id
+        DevkitError::Successors { id, input: 0, count: 2 } if id == account.id
     );
     assert_refused!(
         continuing(CovenantBinding::new(1, sigscheme.id)).message(),

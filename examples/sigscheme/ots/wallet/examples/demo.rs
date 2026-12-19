@@ -15,9 +15,8 @@
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
 use kaa_devkit::{
-    Controller, Spend,
+    AccountExt, AddressExt, Coin, Controller, Live, P2sh, Spend, TransactionExt, Word,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word},
 };
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_wallet::Journal;

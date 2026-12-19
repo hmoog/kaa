@@ -6,11 +6,7 @@ use argent_runtime::{ArtifactValue, state};
 use kaa_core_account::{Address, RedeemScript};
 use kaspa_consensus_core::Hash;
 
-use crate::{
-    Result,
-    kcc20::Error,
-    wallet::{AddressExt, Word},
-};
+use crate::{AddressExt, Result, Word, kcc20::Error};
 
 /// The KCC-20 state of one token output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

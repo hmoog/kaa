@@ -1,7 +1,7 @@
 //! What a test asks of a live controller.
 
 use kaa_core_account::Account;
-use kaa_devkit::{Controller, Error, LiveExt, Result, wallet::Live};
+use kaa_devkit::{Controller, Error, Live, Result};
 use kaspa_consensus_core::tx::TransactionOutput;
 
 use crate::CoinTestExt;
@@ -13,7 +13,7 @@ pub trait LiveTestExt<C: Controller> {
     /// lineage, admitted by input `input`.
     fn back(&self, state: &C, input: usize) -> TransactionOutput;
 
-    /// Whether this is the live output it claims to be ([`LiveExt::check`]) and `account` names it.
+    /// Whether this is the live output it claims to be ([`Live::check`]) and `account` names it.
     fn check_named_by(&self, account: &Live<Account>) -> Result<()>;
 }
 

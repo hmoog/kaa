@@ -8,7 +8,7 @@ use kaspa_consensus_core::{
     },
 };
 
-use crate::wallet::{Error, Result, TransactionExt};
+use crate::{Error, Result, TransactionExt};
 
 /// An outpoint and the UTXO entry stored there.
 #[derive(Clone, Debug, PartialEq, Eq)]

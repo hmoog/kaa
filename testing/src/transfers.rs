@@ -1,9 +1,8 @@
 //! The token inputs and the token outputs of the transfers of one transaction.
 
 use kaa_devkit::{
-    Result,
+    Coin, Result,
     kcc20::{TokenOutput, Transfer},
-    wallet::Coin,
 };
 use kaspa_consensus_core::tx::TransactionOutput;
 

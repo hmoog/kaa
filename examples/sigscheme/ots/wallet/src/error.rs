@@ -117,13 +117,6 @@ impl From<kaa_devkit::Error> for Error {
     }
 }
 
-/// What the wallet kit refuses is the devkit's refusal.
-impl From<kaa_devkit::wallet::Error> for Error {
-    fn from(error: kaa_devkit::wallet::Error) -> Self {
-        Self::Devkit(error.into())
-    }
-}
-
 /// A refusal of this crate is one of a controller's own library, and what the devkit refused inside
 /// it stays the devkit's.
 impl From<Error> for kaa_devkit::Error {

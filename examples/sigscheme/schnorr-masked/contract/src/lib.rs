@@ -12,7 +12,7 @@
 //!
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
 //! it directly, or a policy does. A [`kaa_devkit::Spend`] takes the policies between the
-//! account and this sigscheme as a path of [`kaa_devkit::wallet::Policy`]s, which the crate of each
+//! account and this sigscheme as a path of [`kaa_devkit::Policy`]s, which the crate of each
 //! makes.
 //!
 //! This crate holds the script, the commitment and the signature ([`MaskedSignature`]), and what

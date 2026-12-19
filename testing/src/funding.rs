@@ -3,10 +3,7 @@
 
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{
-    Controller,
-    wallet::{AccountExt, AddressExt, Coin, Live, P2sh},
-};
+use kaa_devkit::{AccountExt, AddressExt, Coin, Controller, Live, P2sh};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, TransactionOutput, UtxoEntry},

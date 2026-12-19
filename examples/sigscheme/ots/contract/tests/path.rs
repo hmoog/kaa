@@ -28,9 +28,8 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit::{
-    ArtifactExt, Error as DevkitError, LiveExt,
+    ArtifactExt, Coin, Error as DevkitError, Live, Policy, TransactionExt,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
-    wallet::{Coin, Error as WalletError, Live, Policy, TransactionExt},
 };
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_testing::*;
@@ -371,7 +370,7 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     forged.path[0].coin = Coin::ordinary(0x59, RESERVE);
     assert_refused!(
         forged.message(),
-        DevkitError::Wallet(WalletError::WrongCovenant(id)) if id == scene.passes[0].id
+        DevkitError::WrongCovenant(id) if id == scene.passes[0].id
     );
 
     // A policy that comes back under another script than it has. Whether that is a change is the

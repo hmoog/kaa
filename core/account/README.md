@@ -237,12 +237,12 @@ The crate is `Account` and `Address`, each a covenant ID and its code, and what 
 | `CallerRef` | A reference to the caller of a controller, three bytes: `OpData2`, then the two bytes of `2 * index + spent`, where `index` is the input the caller stands at and `spent` is 1 for a caller that is not changed. `CallerRef::new(index, changed)` gives it, or `None` for a caller behind input 16,383 (`LAST_INDEX`). `script()` is its bytes, what the signature script of the controller asked starts with, and `number()` the two bytes it pushes. A controller written in Argent takes it as the first argument of every entry, a `byte[2]`. |
 | `Address` | The address: its script, 34 bytes, as an account is: the push of the account ID it belongs to, `account_id`, and the code, `CODE`, one byte. `Address::new(account_id)` gives it, and `Address::default()` is the address of no account, which kaa-devkit refuses. `signature_script()` is what spends a coin there, 35 bytes (`SIGNATURE_SCRIPT_LEN`). |
 | `RedeemScript` | What both are, a script that outputs pay to by its hash, from [kaa-core-txscript](../txscript/README.md): `redeem_script()` is the script's own bytes, `script_hash()` its hash, 32 bytes, and `pay_to_script_hash_script()` the script public key of version 0 that pays to that hash, 35 bytes. For an account that is what its output holds, and for an address what coins are paid to. |
-| `P2sh` of [kaa-devkit](../../devkit/docs/wallet.md) | The same scripts in Kaspa's own types, which need `std`: `script_public_key()` and `p2sh_address(prefix)`, which for an `Address` is the address a wallet hands out. |
+| `P2sh` of [kaa-devkit](../../devkit/README.md) | The same scripts in Kaspa's own types, which need `std`: `script_public_key()` and `p2sh_address(prefix)`, which for an `Address` is the address a wallet hands out. |
 
 ```rust
 let account = Account::new(controller_id);  // the script of the opening output
 // Consensus derives account_id from the opening.
-let address = Address::new(account_id).p2sh_address(Prefix::Mainnet);  // kaa_devkit::wallet::P2sh
+let address = Address::new(account_id).p2sh_address(Prefix::Mainnet);  // kaa_devkit::P2sh
 let signature_script = account.signature_script(AccountOperation::Keep);  // a payment: the account comes back as it is
 let operation = AccountOperation::ChangeController(next_controller);
 let signature_script = account.signature_script(operation);  // it comes back naming that controller
@@ -252,7 +252,7 @@ let successor = account.next_account(operation);  // the account with that contr
 [kaa-devkit](../../devkit/README.md) builds the transactions:
 the opening of an account and of its controllers, payments, a change of
 controller and the close, and token transfers. `Live<Account>` of
-[kaa-devkit](../../devkit/docs/wallet.md) is an account's live
+[kaa-devkit](../../devkit/README.md) is an account's live
 output, and `AccountExt::verify_genesis` there checks its opening.
 
 **The crate refuses nothing.** Every account the crate makes holds
@@ -310,7 +310,7 @@ assumed and what is not verified.
 | [`tests/closing.rs`](tests/closing.rs) | Closing: what a close takes with it, the one form it has, and that a closed account does not come back. |
 | [`tests/costs.rs`](tests/costs.rs) | The costs above. |
 | [`tests/scripts.rs`](tests/scripts.rs) | Both scripts listed opcode by opcode, their sizes, 89 and 34 bytes, and the address as the hash of the address script with the account ID in it. |
-| [kaa-testing](../../testing/README.md) | The fixtures of these tests. Every controller in them is an open controller, [`contracts/open.ag`](../../testing/contracts/open.ag), which checks nothing, so whatever still holds is the framework's. Never name one in a real account. The tests are one for each rule of the two scripts: what a wallet checks is tested in [kaa-devkit](../../devkit/docs/wallet.md), and what a policy does with the caller reference in [the recovery policy's crate](../../examples/policy/recovery/README.md). |
+| [kaa-testing](../../testing/README.md) | The fixtures of these tests. Every controller in them is an open controller, [`contracts/open.ag`](../../testing/contracts/open.ag), which checks nothing, so whatever still holds is the framework's. Never name one in a real account. The tests are one for each rule of the two scripts: what a wallet checks is tested in [kaa-devkit](../../devkit/README.md), and what a policy does with the caller reference in [the recovery policy's crate](../../examples/policy/recovery/README.md). |
 | [`docs/controllers.md`](docs/controllers.md) | What a controller may rely on, what it owes, and how to build and test one. |
 | [`docs/security.md`](docs/security.md) | What the framework guarantees, the evidence, the assumptions, and what is not verified. |
 | [`docs/open-questions.md`](docs/open-questions.md) | What is undecided. |

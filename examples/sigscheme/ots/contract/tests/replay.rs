@@ -11,10 +11,7 @@
 //! is a public test value. One-time keys sign raw, with no journal.
 
 use kaa_core_account::Address;
-use kaa_devkit::{
-    Controller,
-    wallet::{AddressExt, Live, P2sh},
-};
+use kaa_devkit::{AddressExt, Controller, Live, P2sh};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_testing::*;
 use kaspa_consensus_core::{

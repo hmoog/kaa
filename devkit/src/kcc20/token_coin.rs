@@ -3,9 +3,8 @@
 use kaspa_consensus_core::Hash;
 
 use crate::{
-    Result,
+    Coin, Result,
     kcc20::{Error, TokenState},
-    wallet::Coin,
 };
 
 /// A token output and the state it holds.

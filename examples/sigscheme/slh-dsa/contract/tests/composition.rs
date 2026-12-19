@@ -16,10 +16,7 @@
 //! execution, not acceptance by a node. Every key is a public test value.
 
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit::{
-    LiveExt, Spend,
-    wallet::{Coin, Live},
-};
+use kaa_devkit::{Coin, Live, Spend};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 use kaa_examples_sigscheme_slh_dsa_testing::*;

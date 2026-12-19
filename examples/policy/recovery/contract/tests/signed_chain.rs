@@ -23,10 +23,7 @@
 mod keys;
 
 use kaa_core_account::Account;
-use kaa_devkit::{
-    Controller, Error as DevkitError, LiveExt,
-    wallet::{Coin, Live, Policy},
-};
+use kaa_devkit::{Coin, Controller, Error as DevkitError, Live, Policy};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::Ots;

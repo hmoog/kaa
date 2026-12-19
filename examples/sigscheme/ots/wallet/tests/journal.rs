@@ -11,10 +11,7 @@ use std::{
 };
 
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit::{
-    Error as DevkitError,
-    wallet::{AccountExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word},
-};
+use kaa_devkit::{AccountExt, Coin, Error as DevkitError, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots_contract::{Error as ContractError, Ots, SigningRequest};
 use kaa_examples_sigscheme_ots_testing::*;
 use kaa_examples_sigscheme_ots_wallet::{Error, Journal, SigningKey, SlotStatus};
@@ -365,45 +362,36 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
     // Outputs exceed inputs.
     let mut overspend = plan.clone();
     overspend.outputs[0].value = 11 * KAS;
-    assert_refused!(
-        journal.authorize(&overspend),
-        Error::Devkit(DevkitError::Wallet(WalletError::OutputsExceedInputs))
-    );
+    assert_refused!(journal.authorize(&overspend), Error::Devkit(DevkitError::OutputsExceedInputs));
     // A fee below the default relay floor.
     let mut stingy = plan.clone();
     stingy.outputs[0].value = 10 * KAS - 1;
     assert_refused!(
         journal.authorize(&stingy),
-        Error::Devkit(DevkitError::Wallet(WalletError::FeeBelowRelayFloor { .. }))
+        Error::Devkit(DevkitError::FeeBelowRelayFloor { .. })
     );
     // An input that is not a coin at this account's address: an ordinary coin, and a coin at
     // another account's address.
     let mut foreign = plan.clone();
     foreign.coins.push(Coin::ordinary(0x7b, KAS));
-    assert_refused!(
-        journal.authorize(&foreign),
-        Error::Devkit(DevkitError::Wallet(WalletError::NotAtAddress(_)))
-    );
+    assert_refused!(journal.authorize(&foreign), Error::Devkit(DevkitError::NotAtAddress(_)));
     // A second account, whose controller holds the same public key.
     let (twin_account, twin) = open_account(0x7c, state.public_key);
     let mut theirs = plan.clone();
     theirs.coins.push(deposit(twin_account.id, 0x7e, 10 * KAS));
-    assert_refused!(
-        journal.authorize(&theirs),
-        Error::Devkit(DevkitError::Wallet(WalletError::NotAtAddress(_)))
-    );
+    assert_refused!(journal.authorize(&theirs), Error::Devkit(DevkitError::NotAtAddress(_)));
     // An account or a controller that is not what the plan says it is.
     let mut misdescribed = plan.clone();
     misdescribed.account.state.controller = Hash::from_bytes([0x55; 32]);
     assert_refused!(
         journal.authorize(&misdescribed),
-        Error::Devkit(DevkitError::Wallet(WalletError::WrongState(id))) if id == account.id
+        Error::Devkit(DevkitError::WrongState(id)) if id == account.id
     );
     let mut misdescribed = plan.clone();
     misdescribed.sigscheme.id = account.id;
     assert_refused!(
         journal.authorize(&misdescribed),
-        Error::Devkit(DevkitError::Wallet(WalletError::WrongCovenant(id))) if id == account.id
+        Error::Devkit(DevkitError::WrongCovenant(id)) if id == account.id
     );
     // A controller said to hold a public key its output does not hold: the next of this chain, or
     // one the journal has never seen.
@@ -412,7 +400,7 @@ fn a_spend_that_cannot_be_valid_leaves_the_key_free() {
         misdescribed.sigscheme.state.public_key = claimed;
         assert_refused!(
             journal.authorize(&misdescribed),
-            Error::Devkit(DevkitError::Wallet(WalletError::WrongState(id))) if id == sigscheme.id
+            Error::Devkit(DevkitError::WrongState(id)) if id == sigscheme.id
         );
     }
     // A controller on this journal's chain that the account does not name, and an account that
@@ -688,7 +676,7 @@ fn a_spend_pays_its_own_fee_and_nobody_raises_it_afterwards() {
     feeless.outputs[0].value = 10 * KAS;
     assert_refused!(
         journal.authorize(&feeless),
-        Error::Devkit(DevkitError::Wallet(WalletError::FeeBelowRelayFloor { .. }))
+        Error::Devkit(DevkitError::FeeBelowRelayFloor { .. })
     );
     assert!(!journal.status(None).unwrap().bound);
 

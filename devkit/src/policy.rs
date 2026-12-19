@@ -6,7 +6,7 @@ use kaspa_consensus_core::{
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 
-use crate::wallet::{Coin, Error, Result};
+use crate::{Coin, Error, Result};
 
 /// A controller on the path from the account to the sigscheme that decides: the account names it,
 /// or the policy before it does, and it names what follows. A sigscheme is a controller that checks

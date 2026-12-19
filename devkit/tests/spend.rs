@@ -12,9 +12,8 @@
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, Address};
 use kaa_devkit::{
-    Error, LiveExt, Spend, TxContextExt,
+    AddressExt, Coin, Error, Live, P2sh, Spend, TransactionExt, TxContextExt,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
-    wallet::{AddressExt, Coin, Error as WalletError, Live, P2sh, TransactionExt},
 };
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
@@ -240,7 +239,7 @@ fn a_covenant_the_caller_starts_carries_the_id_for_the_place_it_stands() {
     // The same output first.
     let first = vec![4, 0, 1, 2, 3];
     let moved = with(started(4)).output_order(first.clone());
-    assert_refused!(moved.message(), Error::Wallet(WalletError::Engine(_)));
+    assert_refused!(moved.message(), Error::Engine(_));
     let placed = with(started(0)).output_order(first);
     placed.assemble(&()).unwrap().assert_accepted(&placed.entries());
 }

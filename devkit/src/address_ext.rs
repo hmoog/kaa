@@ -3,7 +3,7 @@
 use kaa_core_account::Address;
 use kaspa_consensus_core::Hash;
 
-use crate::wallet::{Coin, Error, P2sh, Result};
+use crate::{Coin, Error, P2sh, Result};
 
 /// What a wallet asks of an [`Address`].
 pub trait AddressExt: Sized {

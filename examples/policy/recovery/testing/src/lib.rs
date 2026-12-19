@@ -19,10 +19,7 @@
 
 use argent_runtime::{Artifact, InputSigScript};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit::{
-    Controller,
-    wallet::{Coin, Live, TransactionExt},
-};
+use kaa_devkit::{Coin, Controller, Live, TransactionExt};
 use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy};
 use kaa_testing::open::{OpenController, controller_output};
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the

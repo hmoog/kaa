@@ -31,9 +31,8 @@ use std::sync::Arc;
 use argent_runtime::{InputSigScript, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep, Address, RedeemScript};
 use kaa_devkit::{
-    Controller, TxContextExt,
+    AddressExt, Coin, Controller, Live, P2sh, TxContextExt,
     kcc20::{Error, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    wallet::{AddressExt, Coin, Live, P2sh},
 };
 use kaa_testing::{open::*, *};
 use kaspa_addresses::{Prefix, Version};

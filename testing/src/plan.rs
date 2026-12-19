@@ -5,9 +5,8 @@ use std::ops::{Deref, DerefMut};
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, AccountOperation};
 use kaa_devkit::{
-    Result, SigScheme, Spend, TxContextExt,
+    Coin, Live, Policy, Result, SigScheme, Spend, TransactionExt, TxContextExt, Word,
     kcc20::Transfer,
-    wallet::{Coin, Live, Policy, TransactionExt, Word},
 };
 use kaspa_consensus_core::{
     Hash,
@@ -259,7 +258,7 @@ impl<S: SigScheme> Plan<S> {
     /// check of the spend and of the transaction: what a signature over this plan covers.
     pub fn signing_hash(&self) -> Result<Word> {
         self.message()?;
-        Ok(self.unsigned()?.signing_hash(&self.entries(), self.sigscheme_index())?)
+        self.unsigned()?.signing_hash(&self.entries(), self.sigscheme_index())
     }
 
     /// The signature by `key` over [`Plan::message`], after every check of the spend and of the

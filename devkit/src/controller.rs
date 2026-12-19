@@ -6,8 +6,8 @@
 //! implements [`Controller`] for what its controller holds, and a [`Live`] of it is one output.
 //! Together they give every controller the same operations: its script public key, its opening, the
 //! check of an opening, its signature script, and the check and the successor of a live output
-//! ([`crate::LiveExt`]). What a controller does beyond that stays in its crate: a sigscheme
-//! implements [`crate::SigScheme`], and a policy's crate fills a [`crate::wallet::Policy`].
+//! ([`crate::Live`]). What a controller does beyond that stays in its crate: a sigscheme
+//! implements [`crate::SigScheme`], and a policy's crate fills a [`crate::Policy`].
 
 use std::{collections::BTreeMap, fmt::Debug};
 
@@ -19,8 +19,8 @@ use kaspa_consensus_core::{
 };
 
 use crate::{
-    ArtifactExt, Error, Result, TxContextExt, apps, builder,
-    wallet::{AccountExt, Coin, Live, P2sh, TransactionExt},
+    AccountExt, ArtifactExt, Coin, Error, Live, P2sh, Result, TransactionExt, TxContextExt, apps,
+    builder,
 };
 
 /// What a controller holds: the state of its output.
@@ -90,7 +90,7 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
     ) -> Result<Transaction> {
         let script = self.script_public_key()?;
         let tx = Self::script_genesis(funding, signature_script, script, value, change)?;
-        let binding = tx.outputs[0].covenant.ok_or(crate::wallet::Error::GenesisOutputs(0))?;
+        let binding = tx.outputs[0].covenant.ok_or(Error::GenesisOutputs(0))?;
         self.check(binding.covenant_id)?;
         Ok(tx)
     }

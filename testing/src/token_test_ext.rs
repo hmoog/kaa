@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use kaa_devkit::{Result, kcc20::Token, wallet::Word};
+use kaa_devkit::{Result, Word, kcc20::Token};
 
 /// The KCC-20 reference token, compiled from its source.
 pub trait TokenTestExt: Sized {
