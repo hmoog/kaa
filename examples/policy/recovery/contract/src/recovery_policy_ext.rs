@@ -1,7 +1,9 @@
 //! What a live recovery policy hands to a spend.
 
-use kaa_devkit_argent::{Controller, LiveExt, Result};
-use kaa_devkit_wallet::{Live, Policy};
+use kaa_devkit::{
+    Controller, LiveExt, Result,
+    wallet::{Live, Policy},
+};
 
 use crate::{Error, RecoveryPolicy};
 

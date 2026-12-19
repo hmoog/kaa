@@ -4,7 +4,7 @@
 //! This is local execution with covenant rules on. It is not acceptance by a node: mempool policy
 //! and relay are not exercised here.
 
-use kaa_devkit_wallet::{Error, TransactionExt};
+use kaa_devkit::wallet::{Error, TransactionExt};
 use kaspa_consensus_core::{
     hashing::sighash_type::SIG_HASH_ALL,
     mass::ScriptUnits,

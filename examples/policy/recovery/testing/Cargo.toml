@@ -11,8 +11,7 @@ version.workspace      = true
 [dependencies]
 argent-runtime.workspace                        = true
 kaa-core-account.workspace                      = true
-kaa-devkit-argent.workspace                     = true
-kaa-devkit-wallet.workspace                     = true
+kaa-devkit.workspace                            = true
 kaa-examples-policy-recovery-contract.workspace = true
 kaa-testing.workspace                           = true
 kaspa-consensus-core.workspace                  = true

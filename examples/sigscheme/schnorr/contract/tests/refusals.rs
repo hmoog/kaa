@@ -6,7 +6,7 @@
 //! account is input 0, the controller input 1 and the coin input 2. Every transaction runs in Rusty
 //! Kaspa's script engine with covenant rules on. That is local execution, not acceptance by a node.
 
-use kaa_devkit_wallet::{Coin, TransactionExt};
+use kaa_devkit::wallet::{Coin, TransactionExt};
 use kaa_examples_sigscheme_schnorr_testing::*;
 use kaspa_consensus_core::{
     hashing::{

@@ -4,8 +4,11 @@ use std::ops::{Deref, DerefMut};
 
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, AccountOperation};
-use kaa_devkit_argent::{Result, SigScheme, Spend, TxContextExt, kcc20::Transfer};
-use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
+use kaa_devkit::{
+    Result, SigScheme, Spend, TxContextExt,
+    kcc20::Transfer,
+    wallet::{Coin, Live, Policy, TransactionExt, Word},
+};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,

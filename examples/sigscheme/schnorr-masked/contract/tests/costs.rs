@@ -13,8 +13,10 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::Account;
-use kaa_devkit_argent::Controller;
-use kaa_devkit_wallet::{AccountExt, Coin, TransactionExt};
+use kaa_devkit::{
+    Controller,
+    wallet::{AccountExt, Coin, TransactionExt},
+};
 use kaa_examples_sigscheme_schnorr_masked_contract::SchnorrMasked;
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
 use kaa_testing::Measurement;

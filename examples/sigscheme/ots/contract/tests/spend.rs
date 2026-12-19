@@ -3,8 +3,10 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Address, CallerRef};
-use kaa_devkit_argent::{Controller, Error as DevkitError};
-use kaa_devkit_wallet::{Coin, Error as WalletError, P2sh, TransactionExt};
+use kaa_devkit::{
+    Controller, Error as DevkitError,
+    wallet::{Coin, Error as WalletError, P2sh, TransactionExt},
+};
 use kaa_examples_sigscheme_ots_contract::{Ots, SigningRequest};
 use kaa_examples_sigscheme_ots_testing::*;
 use kaa_testing::Measurement;
@@ -54,7 +56,7 @@ fn an_account_receives_at_its_address_and_pays_by_one_signature() {
     let (account, sigscheme) = (next_account, next_sigscheme);
 
     // The change is a coin like any other deposit.
-    let change_coin = kaa_devkit_wallet::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
+    let change_coin = kaa_devkit::wallet::Coin::from_output(&tx, FIRST_FREE as u32 + 1).unwrap();
     let plan = spend(
         &account,
         &sigscheme,
@@ -220,7 +222,7 @@ fn the_key_points_the_account_at_another_controller() {
 
     // The old chain has a key left and no account any more. The library refuses to sign with it,
     // and the account's script refuses the transaction if it is built anyway.
-    let coin = kaa_devkit_wallet::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
+    let coin = kaa_devkit::wallet::Coin::from_output(&tx, FIRST_FREE as u32).unwrap();
     let late =
         spend(&moved, &left_behind, chain.head(), vec![coin.clone()], vec![pay(4 * KAS - 2 * FEE)]);
     assert_refused!(late.message(), DevkitError::NotNamed(id) if id == left_behind.id);

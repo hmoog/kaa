@@ -8,8 +8,10 @@
 #![allow(dead_code)]
 
 use kaa_core_account::{Account, AccountOperation::ChangeController, CallerRef};
-use kaa_devkit_argent::{Controller, Spend};
-use kaa_devkit_wallet::{Coin, Live, Policy, TransactionExt, Word};
+use kaa_devkit::{
+    Controller, Spend,
+    wallet::{Coin, Live, Policy, TransactionExt, Word},
+};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};

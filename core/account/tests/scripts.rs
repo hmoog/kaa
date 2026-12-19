@@ -9,7 +9,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Close, Keep},
     Address, RedeemScript,
 };
-use kaa_devkit_wallet::{AccountExt, AddressExt, P2sh};
+use kaa_devkit::wallet::{AccountExt, AddressExt, P2sh};
 use kaspa_consensus_core::Hash;
 use kaspa_txscript::{opcodes::codes::*, pay_to_script_hash_script};
 use zerocopy::IntoBytes;

@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, EntryCall, args, state};
 use kaa_core_account::CallerRef;
-use kaa_devkit_argent::{ArtifactExt, Controller, Result, SigScheme, Spend};
-use kaa_devkit_wallet::{Live, Word};
+use kaa_devkit::{
+    ArtifactExt, Controller, Result, SigScheme, Spend,
+    wallet::{Live, Word},
+};
 
 use crate::fund;
 

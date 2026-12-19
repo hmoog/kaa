@@ -1,0 +1,25 @@
+[package]
+description            = "Experimental devkit for kaa-core-account: what a wallet holds of an account and checks before it signs, and the transactions of accounts, controllers, policies and tokens, built with the Argent runtime"
+edition.workspace      = true
+license.workspace      = true
+name                   = "kaa-devkit"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+# Versions and paths are the workspace's: see the manifest at the root.
+[dependencies]
+argent-runtime.workspace        = true
+kaa-core-account.workspace      = true
+kaspa-addresses.workspace       = true
+kaspa-consensus-core.workspace  = true
+kaspa-txscript.workspace        = true
+kaspa-txscript-errors.workspace = true
+serde.workspace                 = true
+serde_json.workspace            = true
+silverscript-abi.workspace      = true
+thiserror.workspace             = true
+
+[dev-dependencies]
+kaa-testing.workspace = true
+tempfile.workspace    = true

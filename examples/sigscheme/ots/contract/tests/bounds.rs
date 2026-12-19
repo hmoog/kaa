@@ -12,7 +12,7 @@
 //! such spends. They are no limits the tests assert.
 
 use kaa_core_account::Account;
-use kaa_devkit_wallet::{Coin, Live};
+use kaa_devkit::wallet::{Coin, Live};
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_testing::*;
 use kaa_testing::Measurement;

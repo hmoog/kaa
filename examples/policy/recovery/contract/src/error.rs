@@ -28,7 +28,7 @@ pub enum Error {
 }
 
 /// A refusal of this crate is one of a controller's own library.
-impl From<Error> for kaa_devkit_argent::Error {
+impl From<Error> for kaa_devkit::Error {
     fn from(error: Error) -> Self {
         Self::controller(error)
     }

@@ -1,7 +1,9 @@
 //! The token coins of the tests.
 
-use kaa_devkit_argent::kcc20::{TokenCoin, TokenState};
-use kaa_devkit_wallet::Coin;
+use kaa_devkit::{
+    kcc20::{TokenCoin, TokenState},
+    wallet::Coin,
+};
 use kaspa_consensus_core::tx::Transaction;
 
 /// The token coins of the tests.

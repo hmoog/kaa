@@ -1,6 +1,6 @@
 //! The key that makes one-time signatures: a seed and the chains it starts.
 
-use kaa_devkit_wallet::Word;
+use kaa_devkit::wallet::Word;
 use kaa_examples_sigscheme_ots_contract::Signature;
 
 /// A single-use signing handle. Reconstructing it from a reused seed bypasses the type-level

@@ -21,8 +21,10 @@ use std::path::Path;
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Account, Address, CallerRef};
-use kaa_devkit_argent::{Controller, LiveExt, Spend};
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy};
+use kaa_devkit::{
+    Controller, LiveExt, Spend,
+    wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy},
+};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_wallet::Journal;

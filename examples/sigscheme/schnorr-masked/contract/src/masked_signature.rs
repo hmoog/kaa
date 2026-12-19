@@ -1,6 +1,6 @@
 //! A signature with the key it reveals.
 
-use kaa_devkit_wallet::Word;
+use kaa_devkit::wallet::Word;
 
 /// What a spend's witness carries of a signature: the x-only public key it reveals, and a BIP-340
 /// signature by it.

@@ -60,7 +60,7 @@ def strip_fences(text: str) -> str:
 
 import glob
 tests, test_count = set(), 0
-tests_dirs = [d for folder in ("core/*", "devkit/*", "examples/*/*", "examples/*/*/*", "testing") for d in glob.glob(os.path.join(root, folder, "tests"))]
+tests_dirs = [d for folder in ("core/*", "devkit", "examples/*/*", "examples/*/*/*", "testing") for d in glob.glob(os.path.join(root, folder, "tests"))]
 for tests_dir in sorted(tests_dirs):
     for name in sorted(os.listdir(tests_dir)):
         if name.endswith(".rs"):

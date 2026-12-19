@@ -13,8 +13,10 @@
 
 use argent_runtime::{Artifact, ArtifactValue};
 use kaa_core_account::{Account, CallerRef};
-use kaa_devkit_argent::{Controller, SigScheme, Spend};
-use kaa_devkit_wallet::{Coin, Live, TransactionExt, Word};
+use kaa_devkit::{
+    Controller, SigScheme, Spend,
+    wallet::{Coin, Live, TransactionExt, Word},
+};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the
 /// reference token.

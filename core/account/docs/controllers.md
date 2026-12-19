@@ -104,7 +104,7 @@ gets which tokens. A token input is a script, so the rule that admits
 only key-locked inputs beyond the signed part refuses it, as it refuses a
 coin. Two things belong in a controller's library, not its script: a
 sigscheme whose keys sign once refuses token inputs that are open to
-borrowed receive ([tokens.md](../../../devkit/argent/docs/tokens.md#receiving)), and a controller
+borrowed receive ([tokens.md](../../../devkit/docs/tokens.md#receiving)), and a controller
 with bounds on inputs and outputs counts the token inputs and outputs
 against them.
 
@@ -309,7 +309,7 @@ can end the account the same way, and that is the point of closing.
 ## Building one with the devkit
 
 A controller's crate depends on `kaa-core-account` and
-[kaa-devkit-argent](../../../devkit/argent/README.md), and ships its own
+[kaa-devkit](../../../devkit/README.md), and ships its own
 app compiled: the artifact the Argent compiler writes for its sources,
 checked in beside them. The scripts in it are what every output of the
 controller is locked to, so they are the same bytes wherever the crate
@@ -319,8 +319,8 @@ An actor is named `<app in snake case>::<Actor>` (`Controller::ACTOR`), and `Con
 
 | To | Use |
 | --- | --- |
-| Describe the controller | Implement `Controller` for what it holds: its actor, its compiled app (`ARTIFACT`, the artifact the crate checks in), and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-devkit-wallet, with `check` and `successor` (`LiveExt`). |
-| Refuse for a reason of its own | An error type of the crate, which `Error::controller` of kaa-devkit-argent takes. The devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back to a caller as the crate's type. |
+| Describe the controller | Implement `Controller` for what it holds: its actor, its compiled app (`ARTIFACT`, the artifact the crate checks in), and how its state is written for the Argent runtime. `check` refuses a state its library must never open or install. It then has `script_public_key`, `genesis`, `verify_genesis`, `signature_script` and `signature_script_after_caller_ref`, and its output is a `Live` of kaa-devkit, with `check` and `successor` (`LiveExt`). |
+| Refuse for a reason of its own | An error type of the crate, which `Error::controller` of kaa-devkit takes. The devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back to a caller as the crate's type. |
 | Open and verify it | `Controller::genesis` and `Controller::verify_genesis` |
 | Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the caller reference, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, `TxContextExt::spend` lays it into a transaction, and `Spend::message` runs every check on that transaction before the key signs. |
 | Stand on the path, as a policy | Hand out a `Policy`: its output, its signature script without the caller reference it starts with (`Controller::signature_script_after_caller_ref`), the script public key of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` puts the reference to its caller first. |
@@ -331,7 +331,7 @@ An actor is named `<app in snake case>::<Actor>` (`Controller::ACTOR`), and `Con
 | Add coins and tokens | `AddressExt::check_coins` and `TxContextExt::coin`. `Transfer::check_all`, `Transfer::append`, and `Transfer::created` for the outputs to sign. |
 | Run in the script engine | `TransactionExt::execute`, and `Spend::assemble_relayable` for the whole check |
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
-| Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
+| Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit |
 | Keep the shipped app what the compiler writes for the sources, in a test | `assert_generated_current` of kaa-testing |
 
 ## Testing one

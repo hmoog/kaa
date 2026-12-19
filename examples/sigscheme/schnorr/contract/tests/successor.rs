@@ -10,8 +10,10 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::AccountOperation::Keep;
-use kaa_devkit_argent::{Controller, Error as DevkitError, LiveExt};
-use kaa_devkit_wallet::{Coin, Word};
+use kaa_devkit::{
+    Controller, Error as DevkitError, LiveExt,
+    wallet::{Coin, Word},
+};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 use kaa_examples_sigscheme_schnorr_testing::*;
 use kaspa_consensus_core::tx::{Transaction, UtxoEntry};

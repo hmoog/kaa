@@ -26,8 +26,10 @@
 mod keys;
 
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit_argent::Error as DevkitError;
-use kaa_devkit_wallet::{AccountExt, Coin, Live, P2sh, Policy};
+use kaa_devkit::{
+    Error as DevkitError,
+    wallet::{AccountExt, Coin, Live, P2sh, Policy},
+};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaspa_consensus_core::{

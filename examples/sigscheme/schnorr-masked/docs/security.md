@@ -51,7 +51,7 @@ input 1 and a coin input 2. Rules 1 to 4 are those of the
 
 The signing hash is the one the one-time-signature sigscheme signs,
 and both sigschemes build their spends with the `Spend` of
-kaa-devkit-argent. What that hash covers and leaves out, that a
+kaa-devkit. What that hash covers and leaves out, that a
 signature serves no other account and no other sigscheme, where a
 successor may stand, and what the spend refuses before a key signs
 are shown once, in

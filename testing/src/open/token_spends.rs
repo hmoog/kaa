@@ -4,8 +4,11 @@
 
 use argent_runtime::{Artifact, BuilderError, TxContext};
 use kaa_core_account::{Account, AccountOperation::Keep};
-use kaa_devkit_argent::{Controller, Error, Result, TxContextExt, kcc20::Transfer};
-use kaa_devkit_wallet::{Coin, Live};
+use kaa_devkit::{
+    Controller, Error, Result, TxContextExt,
+    kcc20::Transfer,
+    wallet::{Coin, Live},
+};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 use kaspa_txscript_errors::TxScriptError;
 
