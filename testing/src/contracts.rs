@@ -25,19 +25,6 @@ impl Contracts {
         argent::build_file(folder.join(self.sources[0]), self.written(out)).unwrap()
     }
 
-    /// Copy the sources into `work` after passing each, with its name, through `edit`, and compile
-    /// the copy: another script than the crate ships.
-    pub fn compile_edited(&self, work: &Path, edit: impl Fn(&str, String) -> String) -> Artifact {
-        let contracts = work.join("contracts");
-        fs::create_dir_all(&contracts).unwrap();
-        for name in self.sources {
-            let source = fs::read_to_string(Path::new(self.folder).join(name)).unwrap();
-            fs::write(contracts.join(name), edit(name, source)).unwrap();
-        }
-        let out = self.written(&work.join("build"));
-        argent::build_file(contracts.join(self.sources[0]), out).unwrap()
-    }
-
     /// The folder under `out` that the compiler writes the app to: the one named after the app's
     /// source.
     pub fn written(&self, out: &Path) -> PathBuf {

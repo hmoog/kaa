@@ -333,7 +333,6 @@ An actor is named `<app in snake case>::<Actor>` (`Controller::ACTOR`), and `Con
 | Measure, in a test or a benchmark | `Measurement` of kaa-testing |
 | Build what the runtime refuses, in a test | `ArtifactExt::entry_signature_script` of kaa-devkit-argent |
 | Keep the shipped app what the compiler writes for the sources, in a test | `assert_generated_current` of kaa-testing |
-| Run another script than the crate ships, in a test | `Contracts::compile_edited` of kaa-testing |
 
 ## Testing one
 
