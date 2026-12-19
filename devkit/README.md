@@ -39,6 +39,7 @@ once it is spent.
 | `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers, and what it pays: its `outputs`, and its `fee` if it takes its change, one output at the account's address with what its inputs hold beyond its outputs and the fee. `Spend::new` starts one that keeps the account. `entries` gives the UTXO entries it spends, in input order, and after a transaction `successors` gives the account and the sigscheme, and `change` the coin that came back. `message` gives what its key signs for the transaction a context describes, and `assemble` and `assemble_relayable` build that transaction over the apps the spend runs (`apps`), its sigscheme's and its tokens', and run every input. |
 | `TxContextExt` | What the devkit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, and `entries` gives the UTXO entries it spends, in input order. `assemble` builds the transaction it describes over the apps given, those of its actors, runs every input and commits the storage mass, and `unsigned` gives that transaction as the engine's signing hash covers it. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](docs/tokens.md)). |
+| `prelude` | The devkit's traits in one import, `use kaa_devkit::prelude::*;`: the extension traits above, `Controller` and `SigScheme`. |
 | `Error`, `Result` | Why the devkit refuses, one variant for each reason, with the outpoint, the index or the covenant ID it is about, and the result of its fallible functions. What the script engine refuses is `Error::Engine`, with the engine's own error, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
 
 A wallet follows this flow:
@@ -81,7 +82,7 @@ A wallet follows this flow:
 ```rust
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{AccountExt, AddressExt, Controller, P2sh, Spend, TxContextExt};
+use kaa_devkit::{Spend, prelude::*};
 
 let initial = Account::try_new(controller.id)?;  // `controller` is a `Live<Mine>`, a sigscheme
 // `funding` is any output the wallet can unlock, and `signature_script` unlocks it.
@@ -189,6 +190,7 @@ notes](../core/account/docs/security.md#what-the-library-refuses).
 | [`src/sig_scheme.rs`](src/sig_scheme.rs) | The `SigScheme` trait. |
 | [`src/tx_context_ext.rs`](src/tx_context_ext.rs) | `TxContextExt`. |
 | [`src/error.rs`](src/error.rs), [`src/result.rs`](src/result.rs) | `Error` and `Result`. |
+| [`src/prelude.rs`](src/prelude.rs) | `prelude`. |
 | [`src/kcc20.rs`](src/kcc20.rs), [`src/kcc20/`](src/kcc20) | KCC-20 tokens held by an account. |
 | [`tests/opening.rs`](tests/opening.rs) | The opening of an account, and what the wallet layer refuses to write. |
 | [`tests/address.rs`](tests/address.rs) | The address as a wallet holds it, and which coins count as the account's. |

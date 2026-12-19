@@ -29,6 +29,7 @@ pub mod kcc20;
 mod live;
 mod p2sh;
 mod policy;
+pub mod prelude;
 mod result;
 mod sig_scheme;
 mod spend;
