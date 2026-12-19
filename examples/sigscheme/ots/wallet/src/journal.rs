@@ -13,7 +13,7 @@
 //! before it binds the key.
 //!
 //! The journal signs for a spend in the spend's own transaction: the spend laid into an empty
-//! context ([`kaa_devkit_argent::TxContextExt::spend`]), with nothing beside it. An input beside
+//! context ([`kaa_devkit::TxContextExt::spend`]), with nothing beside it. An input beside
 //! the spend, an ordinary coin that pays the fee say, could be spent elsewhere by its owner, and
 //! the key would stay bound to a transaction that can never confirm. [`Journal::authorize`] signs
 //! for the spend in memory, runs the signed transaction, and only then binds the key.
@@ -78,8 +78,7 @@ use std::{
 };
 
 use argent_runtime::TxContext;
-use kaa_devkit_argent::{Spend, TxContextExt};
-use kaa_devkit_wallet::Word;
+use kaa_devkit::{Spend, TxContextExt, wallet::Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature, Signer, SigningRequest};
 use kaspa_consensus_core::tx::Transaction;
 
@@ -515,7 +514,7 @@ impl Journal {
 
 /// The journal signs a spend of the sigscheme: [`Journal::sign_request`].
 impl Signer for Journal {
-    fn sign(&self, request: &SigningRequest) -> kaa_devkit_argent::Result<Signature> {
+    fn sign(&self, request: &SigningRequest) -> kaa_devkit::Result<Signature> {
         Ok(self.sign_request(request)?)
     }
 }

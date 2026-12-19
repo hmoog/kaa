@@ -7,12 +7,12 @@
 //!
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
 //! it directly, and then its key signs everything the account does. Or a policy names it, and then
-//! it signs whatever that policy lets it. A [`kaa_devkit_argent::Spend`] takes the policies between
-//! the account and this sigscheme as a path of [`kaa_devkit_wallet::Policy`]s, which the crate of
+//! it signs whatever that policy lets it. A [`kaa_devkit::Spend`] takes the policies between
+//! the account and this sigscheme as a path of [`kaa_devkit::wallet::Policy`]s, which the crate of
 //! each makes.
 //!
 //! This crate holds what is public: the script, the format of a signature ([`Signature`]), what
-//! this sigscheme adds to a [`kaa_devkit_argent::Spend`] ([`kaa_devkit_argent::SigScheme`]), and
+//! this sigscheme adds to a [`kaa_devkit::Spend`] ([`kaa_devkit::SigScheme`]), and
 //! what it asks of whatever holds its keys ([`Signer`]). It holds no key and makes no signature:
 //! `kaa-examples-sigscheme-ots-wallet` does. Whatever it refuses, it refuses with an [`Error`].
 //!

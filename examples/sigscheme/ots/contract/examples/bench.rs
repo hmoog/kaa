@@ -10,11 +10,11 @@ use std::{collections::BTreeMap, fmt::Display};
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
-use kaa_devkit_argent::{
+use kaa_devkit::{
     Controller, Spend, TxContextExt,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Word},
 };
-use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_wallet::SigningKey;
 use kaa_testing::{

@@ -9,8 +9,10 @@ use std::{path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use kaa_core_account::{Account, AccountOperation::Keep, Address};
-use kaa_devkit_argent::{ArtifactExt, Controller, Error as DevkitError, LiveExt};
-use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh, TransactionExt, Word};
+use kaa_devkit::{
+    ArtifactExt, Controller, Error as DevkitError, LiveExt,
+    wallet::{AddressExt, Coin, Live, P2sh, TransactionExt, Word},
+};
 use kaa_examples_sigscheme_schnorr_masked_contract::{Error, SchnorrMasked};
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
 use kaa_testing::Measurement;

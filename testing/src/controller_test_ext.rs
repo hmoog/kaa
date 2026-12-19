@@ -1,7 +1,7 @@
 //! What a test asks of a controller's script.
 
 use argent_runtime::Artifact;
-use kaa_devkit_argent::{Controller, Error, Result};
+use kaa_devkit::{Controller, Error, Result};
 
 /// What a test asks of a [`Controller`]'s script.
 pub trait ControllerTestExt: Controller {

@@ -6,11 +6,11 @@
 
 use argent_runtime::{ArgValue, Artifact, ArtifactValue, args};
 use kaa_core_account::{Account, AccountOperation, CallerRef};
-use kaa_devkit_argent::{
+use kaa_devkit::{
     ArtifactExt, Controller, Result, Spend,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
+    wallet::{Coin, Live, P2sh, TransactionExt, Word},
 };
-use kaa_devkit_wallet::{Coin, Live, P2sh, TransactionExt, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_wallet::SigningKey;
 /// What every crate's tests share: the engine runner, test keys and coins, deposits, and the

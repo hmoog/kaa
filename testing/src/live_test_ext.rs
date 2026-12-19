@@ -1,8 +1,7 @@
 //! What a test asks of a live controller.
 
 use kaa_core_account::Account;
-use kaa_devkit_argent::{Controller, Error, LiveExt, Result};
-use kaa_devkit_wallet::Live;
+use kaa_devkit::{Controller, Error, LiveExt, Result, wallet::Live};
 use kaspa_consensus_core::tx::TransactionOutput;
 
 use crate::CoinTestExt;

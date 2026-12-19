@@ -116,15 +116,15 @@ repair does not change.
 ## Using it
 
 A signing library signs every transaction through `Spend` of
-[kaa-devkit-argent](../../../devkit/argent/README.md), and this crate hands the
+[kaa-devkit](../../../devkit/README.md), and this crate hands the
 recovery policy to that spend as a `Policy`.
 
 | Item | What it is |
 | --- | --- |
-| `RecoveryPolicy`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `RecoveryPolicy` is a `Controller` of kaa-devkit-argent: `RecoveryPolicy::genesis` builds its opening, and `RecoveryPolicy::verify_genesis` checks one and gives its output, a `Live<RecoveryPolicy>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `RecoveryPolicy::app` is the compiled script the crate ships: the app its opening is built with and its scripts are taken from. `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
+| `RecoveryPolicy`, `Recovery` | What a recovery policy holds, the two names: `spend`, a covenant ID, and `recovery`, a recovery controller's covenant ID (`Recovery::Controller`) or none, not yet or never. `recovery_id` gives the ID the slot holds. `RecoveryPolicy` is a `Controller` of kaa-devkit: `RecoveryPolicy::genesis` builds its opening, and `RecoveryPolicy::verify_genesis` checks one and gives its output, a `Live<RecoveryPolicy>`, whose `successor` (`LiveExt`) finds it in a transaction that spent it. `RecoveryPolicy::app` is the compiled script the crate ships: the app its opening is built with and its scripts are taken from. `spend_signature_script` and `recovery_signature_script` give the two signature scripts, each for the reference to the policy's caller, for a transaction built by hand. |
 | `RecoveryPolicyExt::on_spend_path` | A live recovery policy on its spend path: for a payment by its spend controller. |
 | `RecoveryPolicyExt::on_recovery_path` | A live recovery policy on its recovery path, coming back holding the names given: new ones for a repair, or the ones it holds, to pass a spend on to the level below. |
-| `Error` | Why the library refuses the names a policy holds, or its recovery path. The devkit carries it as `Error::Controller` of kaa-devkit-argent, whose `controller_ref` gives it back. |
+| `Error` | Why the library refuses the names a policy holds, or its recovery path. The devkit carries it as `Error::Controller` of kaa-devkit, whose `controller_ref` gives it back. |
 
 1. **Open.** Open the controllers it names first, since it holds their
    IDs. Then open the recovery policy and verify the opening. An account

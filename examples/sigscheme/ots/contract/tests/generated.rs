@@ -6,7 +6,7 @@
 
 use std::{fs, path::Path};
 
-use kaa_devkit_argent::Controller;
+use kaa_devkit::Controller;
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_testing::*;
 use kaspa_consensus_core::{hashing::sighash::SigHashReusedValuesUnsync, tx::PopulatedTransaction};

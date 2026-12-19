@@ -5,7 +5,7 @@
 //! else.
 
 use kaa_core_account::AccountOperation::Keep;
-use kaa_devkit_wallet::{Coin, Live};
+use kaa_devkit::wallet::{Coin, Live};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::tx::{ScriptPublicKey, TransactionOutput, UtxoEntry};
 

@@ -204,8 +204,8 @@ payload and the lock time) are fixed the same way.
 
 ### In the library
 
-`Spend` of kaa-devkit-argent computes `m` with the engine's own
-function (`TransactionExt::signing_hash` of kaa-devkit-wallet), at the
+`Spend` of kaa-devkit computes `m` with the engine's own
+function (`TransactionExt::signing_hash`), at the
 input of the sigscheme, over the transaction the Argent runtime is
 building: without witnesses, compute budgets and storage mass
 commitment. The hash covers none of the three, so the finished

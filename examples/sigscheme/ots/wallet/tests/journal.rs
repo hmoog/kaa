@@ -11,8 +11,10 @@ use std::{
 };
 
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit_argent::Error as DevkitError;
-use kaa_devkit_wallet::{AccountExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word};
+use kaa_devkit::{
+    Error as DevkitError,
+    wallet::{AccountExt, Coin, Error as WalletError, Live, P2sh, TransactionExt, Word},
+};
 use kaa_examples_sigscheme_ots_contract::{Error as ContractError, Ots, SigningRequest};
 use kaa_examples_sigscheme_ots_testing::*;
 use kaa_examples_sigscheme_ots_wallet::{Error, Journal, SigningKey, SlotStatus};

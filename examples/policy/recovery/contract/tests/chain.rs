@@ -34,8 +34,10 @@ use kaa_core_account::{
     Account,
     AccountOperation::{ChangeController, Keep},
 };
-use kaa_devkit_argent::LiveExt;
-use kaa_devkit_wallet::{AccountExt, Coin, Live};
+use kaa_devkit::{
+    LiveExt,
+    wallet::{AccountExt, Coin, Live},
+};
 use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_testing::open::{OpenController, controller_after, controller_output};

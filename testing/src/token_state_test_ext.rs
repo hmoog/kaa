@@ -1,7 +1,9 @@
 //! The token states of the tests.
 
-use kaa_devkit_argent::kcc20::{Token, TokenState};
-use kaa_devkit_wallet::Word;
+use kaa_devkit::{
+    kcc20::{Token, TokenState},
+    wallet::Word,
+};
 
 use crate::TokenTestExt;
 

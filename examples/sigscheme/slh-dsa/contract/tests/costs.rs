@@ -16,8 +16,10 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::Account;
-use kaa_devkit_argent::{Controller, Spend};
-use kaa_devkit_wallet::{AccountExt, Coin, TransactionExt};
+use kaa_devkit::{
+    Controller, Spend,
+    wallet::{AccountExt, Coin, TransactionExt},
+};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 use kaa_examples_sigscheme_slh_dsa_testing::*;
 use kaa_testing::Measurement;

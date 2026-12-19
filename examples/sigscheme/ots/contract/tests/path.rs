@@ -27,11 +27,11 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit_argent::{
+use kaa_devkit::{
     ArtifactExt, Error as DevkitError, LiveExt,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
+    wallet::{Coin, Error as WalletError, Live, Policy, TransactionExt},
 };
-use kaa_devkit_wallet::{Coin, Error as WalletError, Live, Policy, TransactionExt};
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_testing::*;
 use kaa_examples_sigscheme_ots_wallet::Journal;
@@ -292,11 +292,10 @@ fn a_token_moves_from_behind_a_policy() {
     let mut minter = Minter::launch(0x48);
     let held = minter.mint(
         0x49,
-        kaa_devkit_argent::kcc20::TokenState::held_by(scene.account.id, 500, Token::EXTENSION),
+        kaa_devkit::kcc20::TokenState::held_by(scene.account.id, 500, Token::EXTENSION),
     );
     let bob = [0xb2; 32];
-    let kept =
-        kaa_devkit_argent::kcc20::TokenState::held_by(scene.account.id, 200, Token::EXTENSION);
+    let kept = kaa_devkit::kcc20::TokenState::held_by(scene.account.id, 200, Token::EXTENSION);
     let mut plan = (spend(
         &scene.account,
         &scene.sigscheme,
@@ -319,8 +318,7 @@ fn a_token_moves_from_behind_a_policy() {
     // one input further back behind a policy, and the token's witness follows it there.
     let scene = behind(0x44, 1, &chain);
     let at_address =
-        kaa_devkit_argent::kcc20::TokenState::held_at(scene.account.id, 500, Token::EXTENSION)
-            .unwrap();
+        kaa_devkit::kcc20::TokenState::held_at(scene.account.id, 500, Token::EXTENSION).unwrap();
     let held = minter.mint(0x4a, at_address);
     let mut plan = (spend(
         &scene.account,

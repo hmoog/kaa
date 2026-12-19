@@ -1,8 +1,10 @@
 //! An ordinary KCC-20 transfer by a key holder.
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args};
-use kaa_devkit_argent::kcc20::{Token, TokenCoin, TokenOutput, Transfer};
-use kaa_devkit_wallet::Coin;
+use kaa_devkit::{
+    kcc20::{Token, TokenCoin, TokenOutput, Transfer},
+    wallet::Coin,
+};
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 
 use crate::{

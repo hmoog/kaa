@@ -13,8 +13,7 @@ exclude = ["upstream"]
 members = [
   "core/txscript",
   "core/account",
-  "devkit/wallet",
-  "devkit/argent",
+  "devkit",
   "examples/sigscheme/ots/contract",
   "examples/sigscheme/ots/wallet",
   "examples/sigscheme/ots/testing",
@@ -42,8 +41,7 @@ resolver = "3"
   [workspace.dependencies]
   kaa-core-account                               = { path = "core/account" }
   kaa-core-txscript                              = { path = "core/txscript" }
-  kaa-devkit-argent                              = { path = "devkit/argent" }
-  kaa-devkit-wallet                              = { path = "devkit/wallet" }
+  kaa-devkit                                     = { path = "devkit" }
   kaa-examples-policy-recovery-contract          = { path = "examples/policy/recovery/contract" }
   kaa-examples-policy-recovery-testing           = { path = "examples/policy/recovery/testing" }
   kaa-examples-sigscheme-ots-contract            = { path = "examples/sigscheme/ots/contract" }

@@ -1677,7 +1677,7 @@ name = "kaa-core-account"
 version = "0.1.0"
 dependencies = [
  "kaa-core-txscript",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-testing",
  "kaspa-consensus-core",
  "kaspa-hashes",
@@ -1695,35 +1695,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "kaa-devkit-argent"
+name = "kaa-devkit"
 version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-wallet",
- "kaa-testing",
- "kaspa-addresses",
- "kaspa-consensus-core",
- "kaspa-txscript",
- "serde",
- "serde_json",
- "silverscript-abi",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "kaa-devkit-wallet"
-version = "0.1.0"
-dependencies = [
- "argent-runtime",
- "kaa-core-account",
- "kaa-devkit-argent",
  "kaa-testing",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
  "kaspa-txscript-errors",
+ "serde",
+ "serde_json",
+ "silverscript-abi",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -1733,8 +1718,7 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-policy-recovery-testing",
  "kaa-examples-sigscheme-ots-contract",
  "kaa-examples-sigscheme-ots-testing",
@@ -1753,8 +1737,7 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-policy-recovery-contract",
  "kaa-testing",
  "kaspa-consensus-core",
@@ -1768,8 +1751,7 @@ dependencies = [
  "argent-runtime",
  "blake3",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-sigscheme-ots-testing",
  "kaa-examples-sigscheme-ots-wallet",
  "kaa-testing",
@@ -1787,8 +1769,7 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-sigscheme-ots-contract",
  "kaa-examples-sigscheme-ots-wallet",
  "kaa-testing",
@@ -1805,8 +1786,7 @@ dependencies = [
  "getrandom 0.2.17",
  "hex",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-sigscheme-ots-contract",
  "kaa-examples-sigscheme-ots-testing",
  "kaa-testing",
@@ -1823,8 +1803,7 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-policy-recovery-contract",
  "kaa-examples-policy-recovery-testing",
  "kaa-examples-sigscheme-schnorr-testing",
@@ -1843,8 +1822,7 @@ dependencies = [
  "argent-runtime",
  "blake3",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-policy-recovery-contract",
  "kaa-examples-policy-recovery-testing",
  "kaa-examples-sigscheme-schnorr-masked-testing",
@@ -1863,8 +1841,7 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-sigscheme-schnorr-masked-contract",
  "kaa-testing",
  "kaspa-consensus-core",
@@ -1877,8 +1854,7 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-sigscheme-schnorr-contract",
  "kaa-testing",
  "kaspa-consensus-core",
@@ -1891,8 +1867,7 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-policy-recovery-contract",
  "kaa-examples-policy-recovery-testing",
  "kaa-examples-sigscheme-slh-dsa-testing",
@@ -1908,8 +1883,7 @@ version = "0.1.0"
 dependencies = [
  "argent-runtime",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaa-examples-sigscheme-slh-dsa-contract",
  "kaa-testing",
  "kaspa-consensus-core",
@@ -1924,8 +1898,7 @@ dependencies = [
  "argent-runtime",
  "hex",
  "kaa-core-account",
- "kaa-devkit-argent",
- "kaa-devkit-wallet",
+ "kaa-devkit",
  "kaspa-addresses",
  "kaspa-consensus-core",
  "kaspa-txscript",
