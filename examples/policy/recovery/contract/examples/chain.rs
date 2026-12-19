@@ -170,10 +170,9 @@ fn main() -> Result<()> {
     step(2, "An account that names a sigscheme directly");
     let mut first = Keys::open(work, 0x11)?;
     let initial = Account::try_new(first.id())?;
-    let opening = Ots::account_genesis(
+    let opening = initial.genesis(
         &Coin::ordinary(0x61, RESERVE + FEE),
         InputSigScript::ordinary(),
-        &initial,
         RESERVE,
         &[],
     )?;

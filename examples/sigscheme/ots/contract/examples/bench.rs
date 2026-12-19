@@ -59,8 +59,7 @@ fn open(tag: u8, reserve: u64) -> Result<Opened> {
 
     let account_coin = Coin::funding(tag, 3, reserve + FEE);
     let state = Account::try_new(sigscheme.id)?;
-    let account_tx =
-        Ots::account_genesis(&account_coin, InputSigScript::ordinary(), &state, reserve, &[])?;
+    let account_tx = state.genesis(&account_coin, InputSigScript::ordinary(), reserve, &[])?;
     let account = state.verify_genesis(&account_tx)?;
 
     Ok(Opened {

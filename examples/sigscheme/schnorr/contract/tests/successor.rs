@@ -133,7 +133,7 @@ fn a_controller_is_opened_only_for_an_x_only_key() {
     let refused = state.genesis(&funding, InputSigScript::ordinary(), RESERVE, &[]);
     assert_eq!(refused.unwrap_err().controller_ref(), no_key);
     let script = state.script_public_key().unwrap();
-    let opening = genesis(&funding, InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
+    let opening = funding.genesis(InputSigScript::ordinary(), script, RESERVE, &[]).unwrap();
     assert_eq!(state.verify_genesis(&opening).unwrap_err().controller_ref(), no_key);
 }
 

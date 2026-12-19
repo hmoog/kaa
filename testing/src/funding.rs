@@ -9,7 +9,7 @@ use kaspa_consensus_core::{
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
-use crate::{CoinTestExt, FEE, InputSigScriptTestExt, RESERVE, build, open::OpenController};
+use crate::{CoinTestExt, FEE, InputSigScriptTestExt, RESERVE, build};
 
 /// Fund a controller holding `state` with [`RESERVE`] from output `index` of the pretended
 /// transaction `tag`, and return it verified.
@@ -25,7 +25,7 @@ pub fn fund_account(tag: u8, controller: Hash) -> Live<Account> {
     let account = Account::try_new(controller).unwrap();
     let funding = Coin::funding(tag, 3, RESERVE + FEE);
     let signature_script = InputSigScript::ordinary();
-    let tx = OpenController::account_genesis(&funding, signature_script, &account, RESERVE, &[]);
+    let tx = account.genesis(&funding, signature_script, RESERVE, &[]);
     account.verify_genesis(&tx.unwrap()).unwrap()
 }
 

@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use argent_runtime::{Artifact, ArtifactValue, InputSigScript, TxBuilder, TxContext};
-use kaa_devkit::{Coin, Controller, Result, TxContextExt};
-use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionOutput};
+use argent_runtime::{Artifact, ArtifactValue, TxBuilder, TxContext};
+use kaa_devkit::{Controller, Result, TxContextExt};
+use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction};
 
 use crate::open::OpenController;
 
@@ -14,18 +14,6 @@ pub fn build(apps: &[&Artifact], context: &TxContext<'_>) -> Result<Transaction>
     let mut all = vec![OpenController::app()?];
     all.extend_from_slice(apps);
     context.assemble(&all)
-}
-
-/// Fund one new output of `value` sompi under `script`, whatever script it is
-/// ([`Controller::script_genesis`]).
-pub fn genesis(
-    funding: &Coin,
-    signature_script: InputSigScript<'_>,
-    script: ScriptPublicKey,
-    value: u64,
-    change: &[TransactionOutput],
-) -> Result<Transaction> {
-    OpenController::script_genesis(funding, signature_script, script, value, change)
 }
 
 /// The script public key of an output of `actor`, an actor of `app` qualified by it, that holds

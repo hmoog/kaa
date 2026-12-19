@@ -47,14 +47,10 @@ fn what_the_reference_payment_costs() {
         .unwrap();
     let sigscheme = state.verify_genesis(&opening).unwrap();
     let funding_account = Coin::funding(0x20, 3, RESERVE_20 + FEE);
-    let account_opening = SchnorrMasked::account_genesis(
-        &funding_account,
-        InputSigScript::ordinary(),
-        &Account::try_new(sigscheme.id).unwrap(),
-        RESERVE_20,
-        &[],
-    )
-    .unwrap();
+    let account_opening = Account::try_new(sigscheme.id)
+        .unwrap()
+        .genesis(&funding_account, InputSigScript::ordinary(), RESERVE_20, &[])
+        .unwrap();
     let account = Account::try_new(sigscheme.id).unwrap().verify_genesis(&account_opening).unwrap();
     let coin = deposit(account.id, 0x21, DEPOSIT);
 

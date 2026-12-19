@@ -10,8 +10,8 @@ use std::{path::Path, sync::OnceLock};
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use kaa_core_account::{Account, AccountOperation::Keep, Address};
 use kaa_devkit::{
-    AddressExt, ArtifactExt, Coin, Controller, Error as DevkitError, Live, P2sh, TransactionExt,
-    Word,
+    AccountExt, AddressExt, ArtifactExt, Coin, Controller, Error as DevkitError, Live, P2sh,
+    TransactionExt, Word,
 };
 use kaa_examples_sigscheme_schnorr_masked_contract::{Error, SchnorrMasked};
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
@@ -65,7 +65,7 @@ fn key_commitment_is(key: &Word, expected: &Word) -> bool {
     let unused = || state! { unused: [0u8; 32] };
     let script = script_of(key_commitment_fixture(), ACTOR, unused());
     let funding = Coin::funding(0x6e, 5, RESERVE + FEE);
-    let tx = genesis(&funding, InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
+    let tx = funding.genesis(InputSigScript::ordinary(), script.clone(), RESERVE, &[]).unwrap();
     let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
     let args = [ArtifactValue::Bytes(key.to_vec()), ArtifactValue::Bytes(expected.to_vec())];
     let signature_script = key_commitment_fixture()
@@ -139,14 +139,11 @@ fn the_opening_holds_the_commitment_and_not_the_key() {
     let key = scene.key.public();
     let tx = controller_opening(0x20, &scene.key.state());
     assert_eq!(tx.outputs[0].script_public_key, scene.key.state().script_public_key().unwrap());
-    let account = SchnorrMasked::account_genesis(
-        &Coin::funding(0x21, 3, RESERVE + FEE),
-        InputSigScript::ordinary(),
-        &scene.account.state,
-        RESERVE,
-        &[],
-    )
-    .unwrap();
+    let account = scene
+        .account
+        .state
+        .genesis(&Coin::funding(0x21, 3, RESERVE + FEE), InputSigScript::ordinary(), RESERVE, &[])
+        .unwrap();
     let (deposit, _) = deposit_tx(scene.account.id, 0x70, KAS);
     for tx in [&tx, &account, &deposit] {
         for output in &tx.outputs {

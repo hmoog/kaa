@@ -6,22 +6,19 @@
 //! implements [`Controller`] for what its controller holds, and a [`Live`] of it is one output.
 //! Together they give every controller the same operations: its script public key, its opening, the
 //! check of an opening, its signature script, and the check and the successor of a live output
-//! ([`crate::Live`]). What a controller does beyond that stays in its crate: a sigscheme
-//! implements [`crate::SigScheme`], and a policy's crate fills a [`crate::Policy`].
+//! ([`crate::Live`]). What a controller does beyond that stays in its crate: a sigscheme implements
+//! [`crate::SigScheme`], and a policy's crate fills a [`crate::Policy`].
 
 use std::{collections::BTreeMap, fmt::Debug};
 
-use argent_runtime::{Artifact, ArtifactValue, InputSigScript, TxContext};
-use kaa_core_account::{Account, CallerRef};
+use argent_runtime::{Artifact, ArtifactValue, InputSigScript};
+use kaa_core_account::CallerRef;
 use kaspa_consensus_core::{
     Hash,
     tx::{ScriptPublicKey, Transaction, TransactionOutput},
 };
 
-use crate::{
-    AccountExt, ArtifactExt, Coin, Error, Live, P2sh, Result, TransactionExt, TxContextExt, apps,
-    builder,
-};
+use crate::{ArtifactExt, Coin, Error, Live, Result, TransactionExt, apps, builder};
 
 /// What a controller holds: the state of its output.
 ///
@@ -78,9 +75,9 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
         Ok(rest.ok_or(Error::NoCallerRef)?.to_vec())
     }
 
-    /// Fund a new controller of `value` sompi holding this state: as
-    /// [`Controller::script_genesis`], under the controller's script. Refused if
-    /// [`Controller::check`] refuses the state for the covenant ID the opening gives it.
+    /// Fund a new controller of `value` sompi holding this state out of `funding`: its opening,
+    /// [`Coin::genesis`] under the controller's script. Refused if [`Controller::check`] refuses
+    /// the state for the covenant ID the opening gives it.
     fn genesis(
         &self,
         funding: &Coin,
@@ -89,48 +86,10 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
         change: &[TransactionOutput],
     ) -> Result<Transaction> {
         let script = self.script_public_key()?;
-        let tx = Self::script_genesis(funding, signature_script, script, value, change)?;
+        let tx = funding.genesis(signature_script, script, value, change)?;
         let binding = tx.outputs[0].covenant.ok_or(Error::GenesisOutputs(0))?;
         self.check(binding.covenant_id)?;
         Ok(tx)
-    }
-
-    /// Fund the account `account`, which names a controller already open, with `value` sompi: as
-    /// [`Controller::script_genesis`], under the account's script, whichever controller the account
-    /// names. Refused if it names zero.
-    fn account_genesis(
-        funding: &Coin,
-        signature_script: InputSigScript<'_>,
-        account: &Account,
-        value: u64,
-        change: &[TransactionOutput],
-    ) -> Result<Transaction> {
-        account.check_names_a_controller()?;
-        let script = account.script_public_key();
-        Self::script_genesis(funding, signature_script, script, value, change)
-    }
-
-    /// Fund one new output of `value` sompi under `script_public_key`, whatever script it is: the
-    /// first output of a lineage of its own. `funding` is input 0, spent by `signature_script`, and
-    /// authorizes it, and it is output 0. `change` outputs, which belong to no covenant, follow it.
-    /// A script belongs to no app, so the transaction is built with this controller's.
-    fn script_genesis(
-        funding: &Coin,
-        signature_script: InputSigScript<'_>,
-        script_public_key: ScriptPublicKey,
-        value: u64,
-        change: &[TransactionOutput],
-    ) -> Result<Transaction> {
-        let mut context = TxContext::new()
-            .input(funding.outpoint, funding.utxo.clone(), signature_script, 0)
-            .genesis_output(0, GENESIS_GROUP, script_public_key, value);
-        for output in change {
-            if output.covenant.is_some() {
-                return Err(Error::BoundChange);
-            }
-            context = context.output(output.script_public_key.clone(), None, output.value);
-        }
-        context.assemble(&[Self::app()?])
     }
 
     /// The controller that the funding transaction `tx` opens holding this state, with its covenant
@@ -150,7 +109,3 @@ pub trait Controller: Clone + Debug + PartialEq + Eq {
     /// scripts are the ones every output of the controller is locked to.
     const ARTIFACT: &'static str;
 }
-
-/// The Argent genesis group of the output [`Controller::script_genesis`] funds. `launch` is the
-/// runtime's namespace for a group that no entry of an actor declares.
-const GENESIS_GROUP: &str = "launch::singleton";

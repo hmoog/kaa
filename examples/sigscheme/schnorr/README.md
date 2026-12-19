@@ -66,8 +66,8 @@ A wallet follows this flow:
 
 1. **Open.** `Schnorr::genesis` opens the sigscheme and
    `Schnorr::verify_genesis` checks the opening. Then the devkit opens
-   the account that names its covenant ID (`Schnorr::account_genesis` with
-   `AccountExt::try_new`) and checks it (`AccountExt::verify_genesis`).
+   the account that names its covenant ID (`AccountExt::try_new`,
+   `AccountExt::genesis`) and checks it (`AccountExt::verify_genesis`).
 2. **Pay.** `Spend::new(&account, &controller, next)` starts a `Spend`,
    where `next` is what the sigscheme holds afterwards: the same key, or
    a new one that replaces it. `coins` and `transfers` add what the
