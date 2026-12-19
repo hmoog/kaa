@@ -114,7 +114,7 @@ fn a_spend_installs_another_key_and_the_old_key_signs_no_more() {
     // controller held before signs exactly the same transaction, and the controller refuses it and
     // nothing else does.
     let scene = scene(0x18);
-    let first = scene.plan(public(0x19), scene.payment().outputs);
+    let first = scene.plan(public(0x19), scene.payment().spend.outputs);
     let (tx, _) = scene.signed(&first);
     let second = after(&first, &tx, public(0x19));
     assert_eq!(second.sigscheme.state.key, public(0x19));

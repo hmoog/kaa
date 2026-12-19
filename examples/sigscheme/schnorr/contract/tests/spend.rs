@@ -121,7 +121,7 @@ fn the_witness_holds_the_caller_reference_the_signature_the_next_key_and_the_scr
     // script finds its entry, and the 138-byte script with the key it holds, whose P2SH is the
     // controller's output script. 246 bytes in all. It holds no hash type byte and no ID.
     let scene = scene(0x10);
-    let plan = scene.plan(public(0x0f), scene.payment().outputs);
+    let plan = scene.plan(public(0x0f), scene.payment().spend.outputs);
     let signature = plan.sign(&scene.owner).unwrap();
     let (tx, _) = (plan.assemble(&signature).unwrap(), plan.entries());
     let witness = &tx.inputs[AT_CONTROLLER].signature_script;

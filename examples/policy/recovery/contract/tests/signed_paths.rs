@@ -37,7 +37,6 @@ use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh, Policy};
 use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy, RecoveryPolicyExt};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::Ots;
-use kaa_examples_sigscheme_ots_testing::JournalTestExt;
 use kaa_examples_sigscheme_ots_wallet::{Error::Devkit, Journal};
 use kaspa_consensus_core::tx::{CovenantBinding, ScriptPublicKey, Transaction};
 use keys::{Plan, *};
@@ -639,22 +638,19 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     // controller the account does not name, and a spend path that would move the account. The
     // policy says that its witness answers no change, and the account asks about one.
     let elsewhere = open_policy(0x51, sigscheme.id, Recovery::Controller(rescue.id()));
-    let direct = journal.authorize_plan(&plan(vec![]));
+    let direct = journal.authorize(&plan(vec![]));
     assert_refused!(direct, Devkit(DevkitError::NotNamed(id)) if id == sigscheme.id);
-    let behind_another = journal.authorize_plan(&plan(vec![agreeing(&elsewhere)]));
+    let behind_another = journal.authorize(&plan(vec![agreeing(&elsewhere)]));
     assert_refused!(behind_another, Devkit(DevkitError::NotNamed(id)) if id == elsewhere.id);
     let moving = plan(vec![agreeing(&controller)]).change_controller(elsewhere.id);
-    assert_refused!(journal.authorize_plan(&moving), Devkit(DevkitError::PolicyAnswersNoChange(0)));
+    assert_refused!(journal.authorize(&moving), Devkit(DevkitError::PolicyAnswersNoChange(0)));
     assert!(free(&mut journal));
 
     // The recovery path, which is not this chain's to take: the policy says that it asks for the
     // rescue chain.
     let next = RecoveryPolicy { spend: rescue.id(), recovery: Recovery::Controller(sigscheme.id) };
     let not_its_own = plan(vec![repaired(&controller, &next)]);
-    assert_refused!(
-        journal.authorize_plan(&not_its_own),
-        Devkit(DevkitError::PolicyAsksElsewhere(0))
-    );
+    assert_refused!(journal.authorize(&not_its_own), Devkit(DevkitError::PolicyAsksElsewhere(0)));
     assert!(free(&mut journal));
 
     // A second account stands behind a controller that names another chain for spending, and this
@@ -666,7 +662,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
         0x52,
         10 * KAS,
     )]);
-    assert_refused!(journal.authorize_plan(&taking), Devkit(DevkitError::PolicyAsksElsewhere(0)));
+    assert_refused!(journal.authorize(&taking), Devkit(DevkitError::PolicyAsksElsewhere(0)));
     assert!(free(&mut journal));
 
     // What only a script can see, the scripts refuse before the key is bound: the same policies,
@@ -675,13 +671,13 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     for spend in [&not_its_own, &taking] {
         let silent = spend.clone().path(vec![Policy { asks_for: None, ..spend.path[0].clone() }]);
         silent.check().unwrap();
-        assert!(journal.authorize_plan(&silent).is_err());
+        assert!(journal.authorize(&silent).is_err());
         assert!(free(&mut journal));
     }
 
     // The honest payment binds the key and comes back executed.
     let honest = plan(vec![agreeing(&controller)]);
-    let authorized = journal.authorize_plan(&honest).unwrap();
+    let authorized = journal.authorize(&honest).unwrap();
     authorized.transaction.assert_accepted(&honest.entries());
     assert!(!free(&mut journal));
 }
@@ -712,7 +708,7 @@ fn a_payment_repairs_nothing_on_the_side() {
         .path(vec![agreeing(&first), repaired(&second, &taken)])
         .coins(vec![coin]);
     let plan = Plan::new(spend).outputs(vec![pay(10 * KAS - FEE)]);
-    assert_refused!(journal.authorize_plan(&plan), Devkit(DevkitError::PolicyAsksElsewhere(0)));
+    assert_refused!(journal.authorize(&plan), Devkit(DevkitError::PolicyAsksElsewhere(0)));
     assert!(!journal.status(None).unwrap().bound);
 }
 
@@ -734,7 +730,7 @@ fn the_journal_assembles_a_repair_like_a_payment() {
         .coins(vec![coin]);
     let repair = Plan::new(spend).outputs(vec![change_at(account.id, 10 * KAS - FEE)]);
     assert!(!journal.status(None).unwrap().bound);
-    let authorized = journal.authorize_plan(&repair).unwrap();
+    let authorized = journal.authorize(&repair).unwrap();
     authorized.transaction.assert_accepted(&repair.entries());
     assert!(journal.status(None).unwrap().bound);
     let repaired = controller.successor(&next, &authorized.transaction).unwrap();

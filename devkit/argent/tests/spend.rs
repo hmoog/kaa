@@ -62,19 +62,17 @@ impl Scene {
 fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
     // Shows: the three steps of a wallet. `spend` lays a spend into a context and leaves the
     // witness of its sigscheme open, `Spend::message` checks that context and gives what the key
-    // signs, and `signature` puts the signature in. The transaction is the one the tests' plan
-    // builds. A context whose witness is open is not assembled. `change` adds an output at the
-    // account's address that holds what the inputs hold beyond the outputs and the fee, and refuses
-    // a fee the inputs do not hold.
+    // signs, and `signature` puts the signature in. A context whose witness is open is not
+    // assembled. A spend that pays a fee takes its change: after its own outputs, an output at the
+    // account's address holds what its inputs hold beyond its outputs and the fee. The transaction
+    // is the one in which the caller gives that output. A fee the inputs do not hold is refused,
+    // and a fee that leaves nothing adds no output.
     let scene = scene(0x3e);
-    let spend = scene.plan(vec![]).spend;
-    let paying = || {
-        let context = TxContext::new().spend(&spend).unwrap();
-        context.output(ScriptPublicKey::ordinary(), None, 6 * KAS)
-    };
+    let spend = scene.plan(vec![pay(6 * KAS)]).spend.fee(FEE);
 
-    let context = paying().change(scene.account.id, FEE).unwrap();
-    let entries = context.entries();
+    let context = TxContext::new().spend(&spend).unwrap();
+    let entries = spend.entries();
+    assert_eq!(context.entries(), entries);
     assert_refused!(spend.assemble_relayable(&context), Error::Unsigned);
     spend.message(&context).unwrap();
     let tx = spend.assemble_relayable(&context.signature(&spend, &()).unwrap()).unwrap();
@@ -87,8 +85,23 @@ fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
     );
     assert_eq!(tx.id(), scene.payment().assemble_relayable(&()).unwrap().id());
 
-    let short = paying().change(scene.account.id, DEPOSIT - 6 * KAS + 1);
-    assert_refused!(short, Error::InsufficientFunds);
+    let short = spend.clone().fee(DEPOSIT - 6 * KAS + 1);
+    assert_refused!(TxContext::new().spend(&short), Error::InsufficientFunds);
+    let all = spend.clone().fee(DEPOSIT - 6 * KAS);
+    let context = TxContext::new().spend(&all).unwrap();
+    assert_eq!(context.outputs.len(), AT_CHANGE);
+    // An ordinary coin beside the spend is no input of the spend: the change takes nothing of it.
+    let payer = Coin::ordinary(0x3f, KAS);
+    let beside = TxContext::new()
+        .input(payer.outpoint, payer.utxo.clone(), InputSigScript::ordinary(), 0)
+        .spend(&spend)
+        .unwrap();
+    let entries = beside.entries();
+    spend.message(&beside).unwrap();
+    let tx = spend.assemble(&beside.signature(&spend, &()).unwrap()).unwrap();
+    tx.assert_accepted(&entries);
+    assert_eq!(tx.outputs[AT_CHANGE].value, DEPOSIT - 6 * KAS - FEE);
+    assert_eq!(tx.fee(&entries).unwrap(), FEE + KAS);
 }
 
 #[test]
@@ -98,7 +111,7 @@ fn a_spend_signs_beside_no_covenant_it_does_not_spend_and_no_coin_it_does_not_ta
     // address that it does not take: under the signature, either would move. An ordinary coin
     // beside the spend is the payer's business, and the spend gives its message for it.
     let scene = scene(0x3a);
-    let spend = scene.payment().spend;
+    let spend = scene.plan(vec![]).spend;
     // The spend, then `coin`, and all of it paid out to whoever built the transaction.
     let beside = |coin: &Coin, at_address: bool| {
         let context = TxContext::new().spend(&spend).unwrap();
@@ -145,6 +158,15 @@ fn a_spend_may_close_the_account_for_good() {
     assert_eq!(controller.state, scene.controller.state);
     assert_eq!(plan.next_account().unwrap(), None);
     assert_refused!(plan.successors(&tx), Error::Closed);
+
+    // What a closing spend leaves at the account's address stays there for good, so the library
+    // gives no message for an output there, the change of a spend that pays a fee included.
+    let left = change_at(scene.account.id, DEPOSIT - FEE);
+    let leaving = scene.plan(vec![pay(RESERVE), left]).close();
+    assert_refused!(leaving.message(), Error::UnspendableOutput);
+    let mut taking = scene.plan(vec![pay(RESERVE)]).close();
+    taking.fee = Some(FEE);
+    assert_refused!(taking.message(), Error::UnspendableOutput);
 
     let named = plan.clone().change_controller(scene.controller.id);
     named.check().unwrap();

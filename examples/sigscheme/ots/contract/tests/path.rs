@@ -477,14 +477,14 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     // own.
     let plan = said.clone().path(vec![Policy { asks_for: None, ..astray.policy() }]);
     plan.message().unwrap();
-    assert!(journal.authorize_plan(&plan).is_err());
+    assert!(journal.authorize(&plan).is_err());
     assert!(!journal.status(None).unwrap().bound);
     // Signed anyway, by a copy of the journal that runs nothing first: the assembly refuses to
     // build the transaction, because it runs what it builds. Built by hand, the policy is the one
     // input that refuses.
     let careless =
         Journal::create_with_master(&directory.path().join("copy.journal"), 4, [0x6a; 32]).unwrap();
-    let signature = careless.sign_plan(&plan).unwrap();
+    let signature = careless.sign(&plan).unwrap();
     assert!(careless.status(None).unwrap().bound);
     assert!(plan.assemble(&signature).is_err());
     let layout = Raw::honest(&plan.clone().path(vec![]));
@@ -523,7 +523,7 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
     let plan =
         (spend(&account, &sigscheme, next_public_key, vec![coin], vec![pay(10 * KAS - FEE)]))
             .path(vec![leading.policy()]);
-    let authorized = journal.authorize_plan(&plan).unwrap();
+    let authorized = journal.authorize(&plan).unwrap();
     authorized.transaction.assert_accepted(&plan.entries());
     assert!(journal.status(None).unwrap().bound);
 }

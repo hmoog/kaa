@@ -39,7 +39,7 @@ fn the_next_key_is_fixed_by_the_signature_and_nobody_else_changes_it() {
     // script as well: the controller refuses, because the signature covers that script. Neither the
     // account nor the coin refuses either change.
     let scene = scene(0x41);
-    let plan = scene.plan(public(0x42), scene.payment().outputs);
+    let plan = scene.plan(public(0x42), scene.payment().spend.outputs);
     let signature = plan.sign(&scene.owner).unwrap();
     let tx = plan.assemble_relayable(&signature).unwrap();
     let entries = plan.entries();
@@ -65,7 +65,7 @@ fn the_controller_is_spent_again_with_the_next_key_and_not_with_a_key_it_no_long
     // input passes. The key the controller held before signs exactly the same transaction, and the
     // controller refuses. The library refuses to assemble it as well.
     let scene = scene(0x46);
-    let first = scene.plan(public(0x47), scene.payment().outputs);
+    let first = scene.plan(public(0x47), scene.payment().spend.outputs);
     let (tx, _) = scene.signed(&first);
     let second = after(&first, &tx, public(0x47));
 
@@ -89,7 +89,7 @@ fn a_next_key_that_is_no_key_is_installed_and_then_nothing_signs() {
     // about the key: the controller and the account that names it are frozen.
     assert!(secp256k1::XOnlyPublicKey::from_slice(&[0; 32]).is_err());
     let scene = scene(0x49);
-    let first = scene.plan([0; 32], scene.payment().outputs);
+    let first = scene.plan([0; 32], scene.payment().spend.outputs);
     let no_key = Some(&secp256k1::Error::InvalidPublicKey);
     assert_refused!(
         first.signing_hash(),

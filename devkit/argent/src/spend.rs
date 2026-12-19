@@ -2,11 +2,13 @@
 //!
 //! A [`Spend`] is started ([`Spend::new`]) from the account, the sigscheme that signs and what that
 //! sigscheme holds afterwards. The caller adds the policies between the account and the sigscheme,
-//! the coins and the token transfers, and what the spend does to the account ([`AccountOperation`])
-//! if it does not keep it. A transaction with a spend is made in three steps:
+//! the coins and the token transfers, what the spend does to the account ([`AccountOperation`]) if
+//! it does not keep it, the outputs it pays to, and the fee it pays if it takes its change. A
+//! transaction with a spend is made in three steps:
 //!
 //! 1. [`TxContextExt::spend`] lays the spend into an Argent [`TxContext`], before, between or after
-//!    whatever else the transaction holds, and leaves the sigscheme's witness open.
+//!    whatever else the transaction holds, and leaves the sigscheme's witness open. On an empty
+//!    context, that is the spend's own transaction.
 //! 2. [`Spend::message`] runs every check of the library on that transaction and gives what the
 //!    sigscheme's key signs for it. The key signs.
 //! 3. [`TxContextExt::signature`] puts the signature into the witness, and [`Spend::assemble`] or
@@ -32,8 +34,8 @@ use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 use crate::{Error, LiveExt, Result, SigScheme, TxContextExt, kcc20::Transfer};
 
 /// What one signature authorizes: the account and what happens to it, the controllers between it
-/// and the one that signs, the controller that signs, and what the spend takes at the account's
-/// address: coins, and token transfers.
+/// and the one that signs, the controller that signs, what the spend takes at the account's
+/// address, coins and token transfers, and what it pays: its outputs and its fee.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spend<S: SigScheme> {
     /// The account the spend spends.
@@ -52,11 +54,19 @@ pub struct Spend<S: SigScheme> {
     pub coins: Vec<Coin>,
     /// KCC-20 transfers of tokens the account holds, at most one per token.
     pub transfers: Vec<Transfer>,
+    /// The outputs the spend makes beside its successors and its token outputs, in order.
+    pub outputs: Vec<TransactionOutput>,
+    /// The fee the spend pays out of its own inputs, for a spend that takes its change: what its
+    /// inputs hold beyond its outputs and this fee comes back in one output at the account's
+    /// address. `None` for a spend that makes no such output: what its outputs leave is the fee,
+    /// or belongs to another part of the transaction.
+    pub fee: Option<u64>,
 }
 
 impl<S: SigScheme> Spend<S> {
     /// A spend of `account` that `sigscheme` signs and leaves holding `next_state`. It keeps the
-    /// account ([`AccountOperation::Keep`]), and has no path, no coins and no transfers.
+    /// account ([`AccountOperation::Keep`]), and has no path, no coins, no transfers, no outputs
+    /// and no fee.
     pub fn new(account: &Live<Account>, sigscheme: &Live<S>, next_state: S) -> Self {
         Spend {
             account: account.clone(),
@@ -66,6 +76,8 @@ impl<S: SigScheme> Spend<S> {
             next_state,
             coins: vec![],
             transfers: vec![],
+            outputs: vec![],
+            fee: None,
         }
     }
 
@@ -101,6 +113,19 @@ impl<S: SigScheme> Spend<S> {
         self
     }
 
+    /// The outputs the spend makes beside its successors and its token outputs.
+    pub fn outputs(mut self, outputs: Vec<TransactionOutput>) -> Self {
+        self.outputs = outputs;
+        self
+    }
+
+    /// The spend paying `fee` sompi and taking its change: what its inputs hold beyond its outputs
+    /// and `fee`, back at the account's address.
+    pub fn fee(mut self, fee: u64) -> Self {
+        self.fee = Some(fee);
+        self
+    }
+
     /// Every coin the spend spends, in input order: the account, the path, the signing controller,
     /// the coins at the account's address, then the token outputs the transfers spend.
     pub fn inputs(&self) -> Vec<&Coin> {
@@ -112,6 +137,11 @@ impl<S: SigScheme> Spend<S> {
             coins.extend(transfer.inputs.iter().map(|input| &input.coin));
         }
         coins
+    }
+
+    /// The UTXO entries the spend spends, in input order ([`Spend::inputs`]).
+    pub fn entries(&self) -> Vec<UtxoEntry> {
+        self.inputs().into_iter().map(|coin| coin.utxo.clone()).collect()
     }
 
     /// The apps the spend runs: its sigscheme's, then the program of each token it moves.
@@ -211,6 +241,7 @@ impl<S: SigScheme> Spend<S> {
     /// [`TxContextExt::spend`] of this spend on `context`.
     pub(crate) fn append<'a>(&self, mut context: TxContext<'a>) -> Result<TxContext<'a>> {
         self.check()?;
+        let (inputs, outputs) = (context.inputs.len(), context.outputs.len());
         let mut changed = self.changes_account()?;
         context = context.account(&self.account, self.account_operation)?;
         for policy in &self.path {
@@ -247,6 +278,10 @@ impl<S: SigScheme> Spend<S> {
                 CovenantBinding::new(index, self.sigscheme.id),
                 sigscheme.utxo.amount,
             );
+        for output in &self.outputs {
+            context =
+                context.output(output.script_public_key.clone(), output.covenant, output.value);
+        }
         let coin = (!self.coins.is_empty()).then_some(context.inputs.len());
         for coin in &self.coins {
             context = context.coin(self.account.id, coin)?;
@@ -254,7 +289,14 @@ impl<S: SigScheme> Spend<S> {
         for transfer in &self.transfers {
             context = transfer.append(context, self.account.id, coin)?;
         }
-        Ok(context)
+        let Some(fee) = self.fee else { return Ok(context) };
+        match Self::rest(&context, inputs, outputs, fee)? {
+            0 => Ok(context),
+            rest => {
+                let address = Address::try_new(self.account.id)?.script_public_key();
+                Ok(context.output(address, None, rest))
+            }
+        }
     }
 
     /// [`TxContextExt::signature`] of this spend on `context`.
@@ -281,6 +323,19 @@ impl<S: SigScheme> Spend<S> {
         arguments.extend(S::arguments(self, signature)?);
         actor.entry.args = EntryArgs::Static(arguments);
         Ok(context)
+    }
+
+    /// What the inputs of `context` from input `inputs` on hold beyond its outputs from output
+    /// `outputs` on and `fee`. Refused if they hold less.
+    fn rest(context: &TxContext<'_>, inputs: usize, outputs: usize, fee: u64) -> Result<u64> {
+        let mut rest = Some(0u64);
+        for entry in &context.entries()[inputs..] {
+            rest = rest.and_then(|rest| rest.checked_add(entry.amount));
+        }
+        for made in context.outputs[outputs..].iter().map(|output| output.value).chain([fee]) {
+            rest = rest.and_then(|rest| rest.checked_sub(made));
+        }
+        rest.ok_or(Error::InsufficientFunds)
     }
 
     /// Whether the spend changes the account ([`Account::is_changed_by`]). Refused as
@@ -354,8 +409,8 @@ impl<S: SigScheme> Spend<S> {
     /// - the outputs that continue a lineage of the spend are the successors and token outputs the
     ///   spend makes, those of each transfer in their order;
     /// - no output pays to a script that no transaction can spend: one the script engine's
-    ///   `is_unspendable` names, or the address of account ID zero ([`Address::default`]), which no
-    ///   account has.
+    ///   `is_unspendable` names, the address of account ID zero ([`Address::default`]), which no
+    ///   account has, or the address of the account itself when the spend closes it.
     fn check_transaction(&self, tx: &Transaction, entries: &[UtxoEntry]) -> Result<()> {
         tx.check_entries(entries)?;
         let spent = self.inputs();
@@ -377,12 +432,15 @@ impl<S: SigScheme> Spend<S> {
         self.check_made(tx, &spent)?;
 
         let nobody = Address::default().script_public_key();
+        let closed = (self.account_operation == AccountOperation::Close)
+            .then_some(Address::try_new(self.account.id)?.script_public_key());
         for output in &tx.outputs {
             let burnt = output.script_public_key.version() == 0
                 && is_unspendable::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(
                     output.script_public_key.script(),
                 );
-            if burnt || output.script_public_key == nobody {
+            let paid_to = &output.script_public_key;
+            if burnt || *paid_to == nobody || closed.as_ref() == Some(paid_to) {
                 return Err(Error::UnspendableOutput);
             }
         }

@@ -2,7 +2,7 @@
 
 use argent_runtime::{Artifact, BuilderError, ContextInput, TxContext};
 use kaa_core_account::{Account, AccountOperation, Address};
-use kaa_devkit_wallet::{AddressExt, Coin, Live, P2sh, TransactionExt};
+use kaa_devkit_wallet::{AddressExt, Coin, Live, TransactionExt};
 use kaspa_consensus_core::{
     Hash,
     tx::{Transaction, UtxoEntry},
@@ -11,12 +11,15 @@ use kaspa_consensus_core::{
 use crate::{Error, Result, SigScheme, Spend, builder};
 
 /// What the devkit adds to a [`TxContext`]: the spend of an account and its signature, the account
-/// itself, coins at its address and its change, and the transaction it describes.
+/// itself, coins at its address, and the transaction it describes.
 pub trait TxContextExt: Sized {
     /// Append `spend`, after [`Spend::check`]: its inputs as the next inputs, in the order of
-    /// [`Spend::inputs`], each with sequence zero, and each successor and token output as the next
-    /// outputs, bound to its input. Each controller's witness starts with the reference to the
-    /// input before it, its caller.
+    /// [`Spend::inputs`], each with sequence zero, and its outputs as the next outputs: each
+    /// successor, bound to its input, then [`Spend::outputs`], then the token outputs of each
+    /// transfer, bound to its first input, then the change of a spend that pays a fee
+    /// ([`Spend::fee`]), unless nothing is left. Each controller's witness starts with the
+    /// reference to the input before it, its caller. Refused if the spend's inputs hold less than
+    /// its outputs and its fee.
     ///
     /// The sigscheme's witness is left open. [`TxContextExt::signature`] closes it, and
     /// [`Spend::assemble`] refuses a context in which it is open.
@@ -35,10 +38,6 @@ pub trait TxContextExt: Sized {
 
     /// Append a coin at the address of `account_id` as the next input, with sequence zero.
     fn coin(self, account_id: Hash, coin: &Coin) -> Result<Self>;
-
-    /// Append an output at the address of `account_id` that holds what the inputs hold beyond the
-    /// outputs and `fee`, unless that is nothing. Refused if they hold less.
-    fn change(self, account_id: Hash, fee: u64) -> Result<Self>;
 
     /// The UTXO entries the context spends, in input order.
     fn entries(&self) -> Vec<UtxoEntry>;
@@ -78,20 +77,6 @@ impl TxContextExt for TxContext<'_> {
     fn coin(self, account_id: Hash, coin: &Coin) -> Result<Self> {
         let signature_script = Address::try_new(account_id)?.signature_script().to_vec();
         Ok(self.input(coin.outpoint, coin.utxo.clone(), signature_script, 0))
-    }
-
-    fn change(self, account_id: Hash, fee: u64) -> Result<Self> {
-        let mut rest = Some(0u64);
-        for entry in self.entries() {
-            rest = rest.and_then(|rest| rest.checked_add(entry.amount));
-        }
-        for spent in self.outputs.iter().map(|output| output.value).chain([fee]) {
-            rest = rest.and_then(|rest| rest.checked_sub(spent));
-        }
-        match rest.ok_or(Error::InsufficientFunds)? {
-            0 => Ok(self),
-            rest => Ok(self.output(Address::try_new(account_id)?.script_public_key(), None, rest)),
-        }
     }
 
     fn entries(&self) -> Vec<UtxoEntry> {

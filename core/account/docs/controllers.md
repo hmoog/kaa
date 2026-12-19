@@ -295,15 +295,16 @@ names nobody, as the recovery policy does for a recovery slot that never
 opens.
 
 Scripts carry no other rule against a developer's mistake. The libraries
-refuse some mistakes before anything is signed: `Live<Account>::next_account` refuses
-zero and the account's own ID, `AddressExt::try_new` refuses account ID
-zero, and a spend refuses an account that comes back naming itself, a
-changed policy that names the account, and an output to a script the
-engine's `is_unspendable` names or to the address of account ID zero. What a name leads to outside the spend no library
-knows: whoever writes an ID that no output carries into an account
-freezes the account for good. A controller that can approve a close
-(`Spend::close`) can end the account the same way, and that is the
-point of closing.
+refuse some mistakes before anything is signed:
+`Live<Account>::next_account` refuses zero and the account's own ID,
+`AddressExt::try_new` refuses account ID zero, and a spend refuses an
+account that comes back naming itself, a changed policy that names the
+account, and an output to a script the engine's `is_unspendable` names,
+to the address of account ID zero, or to the address of an account the
+spend closes. What a name leads to outside the spend no library knows:
+whoever writes an ID that no output carries into an account freezes the
+account for good. A controller that can approve a close (`Spend::close`)
+can end the account the same way, and that is the point of closing.
 
 ## Building one with the devkit
 

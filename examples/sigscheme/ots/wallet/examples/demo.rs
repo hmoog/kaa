@@ -15,7 +15,7 @@
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
 use kaa_devkit_argent::{
-    Controller, Spend, TxContextExt,
+    Controller, Spend,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
 };
 use kaa_devkit_wallet::{AccountExt, AddressExt, Coin, Live, P2sh, TransactionExt, Word};
@@ -29,7 +29,7 @@ use kaa_testing::{
 use kaspa_addresses::Prefix;
 use kaspa_consensus_core::{
     Hash,
-    tx::{CovenantBinding, ScriptPublicKey, Transaction, UtxoEntry},
+    tx::{CovenantBinding, ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 
 /// A result of this program: whatever went wrong, to be printed.
@@ -216,38 +216,37 @@ fn main() -> Result<()> {
     println!("   Neither payment touched the account or its sigscheme.");
 
     step(6, "Pay 120 KAS out of both coins with one signature");
-    // The spend says what the signature authorizes. Appended to a transaction, it lays in the
-    // account, the sigscheme and the coins, and the successors of the first two. The payee and the
-    // change follow as ordinary outputs.
-    let spend = Spend::new(&account, &sigscheme, journal.next(&sigscheme.state)?)
-        .coins(vec![first, second]);
-    let laid_in = || TxContext::new().spend(&spend);
-    let to_payee = laid_in()?.outputs.len();
-    // The transaction that pays `amount`, with the witness of the sigscheme still open.
-    let paying = |amount: u64| -> Result<TxContext<'static>> {
-        let context = laid_in()?.output(ScriptPublicKey::ordinary(), None, amount);
-        Ok(context.change(account.id, FEE)?)
+    // The spend says what the signature authorizes: the account, the sigscheme and the coins, what
+    // is paid out, and the fee. What the coins hold beyond both comes back at the account's
+    // address.
+    let paying = |amount: u64| -> Result<Spend<Ots>> {
+        Ok(Spend::new(&account, &sigscheme, journal.next(&sigscheme.state)?)
+            .coins(vec![first.clone(), second.clone()])
+            .outputs(vec![payee(amount)])
+            .fee(FEE))
     };
-    let context = paying(120 * KAS)?;
-    let entries = context.entries();
-    // The journal has the spend check the transaction, signs in memory, runs the signed
+    let spend = paying(120 * KAS)?;
+    let entries = spend.entries();
+    // The journal has the spend check its transaction, signs in memory, runs the signed
     // transaction, and only then binds the key.
-    let authorized = journal.authorize(&spend, context)?;
+    let authorized = journal.authorize(&spend)?;
     let payment = authorized.transaction;
     show(&payment, &entries)?;
+    // The transaction ends with the payee's output and the change.
+    let to_payee = payment.outputs.len() - 2;
     println!(
         "   The signature covers all {} inputs and all {} outputs.",
         payment.inputs.len(),
         payment.outputs.len()
     );
-    let again = journal.authorize(&spend, paying(120 * KAS)?)?;
+    let again = journal.authorize(&spend)?;
     println!(
         "   Asked again for the same transaction, the journal returns the same signature: {}",
         again.signature == authorized.signature
     );
     println!(
         "   Asked for a different transaction with the same key, it refuses: {}",
-        journal.authorize(&spend, paying(119 * KAS)?).is_err()
+        journal.authorize(&paying(119 * KAS)?).is_err()
     );
 
     let mut tampered = payment.clone();
@@ -303,23 +302,21 @@ fn main() -> Result<()> {
             TokenOutput { state: kept, value: TOKEN_SOMPI / 2 },
         ],
     };
-    let spend = Spend::new(&account, &sigscheme, journal.next(&sigscheme.state)?)
-        .coins(vec![change])
-        .transfers(vec![transfer]);
-    let context = TxContext::new().spend(&spend)?;
-    let to_payee = context.outputs.len();
     // 5 KAS of the coin go to the payee and the rest comes back, less the fee. The KAS in the token
     // output that came in is split between the two token outputs that replace it.
-    let context =
-        context.output(ScriptPublicKey::ordinary(), None, 5 * KAS).change(account.id, FEE)?;
-    let entries = context.entries();
-    let paid = journal.authorize(&spend, context)?.transaction;
+    let spend = Spend::new(&account, &sigscheme, journal.next(&sigscheme.state)?)
+        .coins(vec![change])
+        .transfers(vec![transfer])
+        .outputs(vec![payee(5 * KAS)])
+        .fee(FEE);
+    let entries = spend.entries();
+    let paid = journal.authorize(&spend)?.transaction;
     show(&paid, &entries)?;
     println!(
         "   The token verifies no signature. It asks for the account among the inputs, as a coin at its address does."
     );
-    // The outputs the spend makes end with the transfer's two token outputs.
-    let tokens_to_payee = to_payee - 2;
+    // The transaction ends with the transfer's two token outputs and the change.
+    let tokens_to_payee = paid.outputs.len() - 3;
     let mut tampered = paid.clone();
     tampered.outputs[tokens_to_payee].script_public_key =
         token.script_public_key(&TokenState { owner: [0x66; 32], ..paid_tokens })?;
@@ -329,7 +326,7 @@ fn main() -> Result<()> {
         "   The 300 tokens sent to another key in the signed transaction: the sigscheme refuses: {refused}"
     );
     let (account, sigscheme) = spend.successors(&paid)?;
-    let change = Coin::from_output(&paid, to_payee as u32 + 1)?;
+    let change = Coin::from_output(&paid, paid.outputs.len() as u32 - 1)?;
 
     step(9, "Hand the account to a second key chain with one signature");
     let second_journal =
@@ -338,10 +335,10 @@ fn main() -> Result<()> {
     println!("   second sigscheme ID {}", short(&second_sigscheme.id.as_bytes()));
     let spend = Spend::new(&account, &sigscheme, journal.next(&sigscheme.state)?)
         .change_controller(second_sigscheme.id)
-        .coins(vec![change]);
-    let context = TxContext::new().spend(&spend)?.change(account.id, FEE)?;
-    let (entries, outputs) = (context.entries(), context.outputs.len());
-    let handed = journal.authorize(&spend, context)?.transaction;
+        .coins(vec![change])
+        .fee(FEE);
+    let entries = spend.entries();
+    let handed = journal.authorize(&spend)?.transaction;
     show(&handed, &entries)?;
     let (moved, left_behind) = spend.successors(&handed)?;
     second_sigscheme.check_named_by(&moved)?;
@@ -356,17 +353,14 @@ fn main() -> Result<()> {
     println!(
         "   Nothing but the first key chain had a say: an account that names this sigscheme directly belongs to its keys."
     );
-    let change = Coin::from_output(&handed, outputs as u32 - 1)?;
+    let change = Coin::from_output(&handed, handed.outputs.len() as u32 - 1)?;
     // A payment of 1 KAS from the account by `sigscheme`, whose journal is `wallet`.
     let pay = |journal: &Journal, sigscheme: &Live<Ots>| -> Result<(Transaction, Vec<UtxoEntry>)> {
         let spend = Spend::new(&moved, sigscheme, journal.next(&sigscheme.state)?)
-            .coins(vec![change.clone()]);
-        let context = TxContext::new()
-            .spend(&spend)?
-            .output(ScriptPublicKey::ordinary(), None, KAS)
-            .change(moved.id, FEE)?;
-        let entries = context.entries();
-        Ok((journal.authorize(&spend, context)?.transaction, entries))
+            .coins(vec![change.clone()])
+            .outputs(vec![payee(KAS)])
+            .fee(FEE);
+        Ok((journal.authorize(&spend)?.transaction, spend.entries()))
     };
     let Err(refusal) = pay(&journal, &left_behind) else {
         return Err("the first key chain still signed for the account".into());
@@ -393,6 +387,11 @@ fn main() -> Result<()> {
         "\nShown here by local execution only. See docs/security.md for what is shown, assumed and not verified."
     );
     Ok(())
+}
+
+/// An output of `value` sompi to an ordinary script: a payee.
+fn payee(value: u64) -> TransactionOutput {
+    TransactionOutput::new(value, ScriptPublicKey::ordinary())
 }
 
 /// What the account and its sigscheme each hold. Storage mass penalizes smaller outputs:
