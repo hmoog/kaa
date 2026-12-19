@@ -170,7 +170,8 @@ impl Journal {
     }
 
     /// Sign for `spend` in its own transaction, the spend laid into an empty context
-    /// ([`TxContextExt::spend`]), run the signed transaction, and return it with the signature.
+    /// ([`TxContextExt::spend`]) with lock time zero, run the signed transaction, and return it
+    /// with the signature.
     ///
     /// The key signs in memory, after every check of the spend and the transaction
     /// ([`Spend::message`]). It is bound, and the transaction stored beside the reservation, only

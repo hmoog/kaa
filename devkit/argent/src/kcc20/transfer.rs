@@ -31,7 +31,8 @@ pub struct Transfer {
 
 impl Transfer {
     /// The token outputs as a transaction creates them whose leader, the transfer's first input,
-    /// stands at input `leader`: each bound to that input, in the transfer's order.
+    /// stands at input `leader`: each bound to that input, in the transfer's order. Nothing is
+    /// checked: [`Transfer::check_all`] says what the token's rules refuse.
     pub fn created(&self, leader: usize) -> Result<Vec<TransactionOutput>> {
         let binding = Some(CovenantBinding::new(u16::try_from(leader)?, self.token_id()?));
         let mut created = Vec::with_capacity(self.outputs.len());
@@ -45,7 +46,8 @@ impl Transfer {
     /// Append the transfer to `context`: its inputs as the next inputs, the first running the
     /// token's transfer entry and the others its delegator entry, each with sequence zero, and its
     /// outputs as the next outputs, admitted by the first. `account` holds the tokens, and `coin`
-    /// is the input of a KAS coin at the account's address, which tokens held there need.
+    /// is the input of a KAS coin at the account's address, which tokens held there need. Nothing
+    /// is checked: [`Transfer::check_all`] says what the token's rules refuse.
     pub fn append<'a>(
         &self,
         mut context: TxContext<'a>,

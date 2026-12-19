@@ -17,7 +17,7 @@ kaspa-txscript-errors.workspace = true
 thiserror.workspace             = true
 
 [dev-dependencies]
-# The kit that builds an opening, and the open controller, for the tests of what the wallet checks.
+# The devkit that builds an opening, and the open controller, for the tests of what the wallet checks.
 argent-runtime.workspace    = true
 kaa-devkit-argent.workspace = true
 kaa-testing.workspace       = true

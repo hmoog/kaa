@@ -117,7 +117,7 @@ impl From<kaa_devkit_argent::Error> for Error {
     }
 }
 
-/// What the wallet kit refuses is the kit's refusal.
+/// What the wallet kit refuses is the devkit's refusal.
 impl From<kaa_devkit_wallet::Error> for Error {
     fn from(error: kaa_devkit_wallet::Error) -> Self {
         Self::Devkit(error.into())

@@ -920,7 +920,9 @@ fn a_damaged_reservation_never_releases_a_signature() {
     }
 
     // A record whose write was cut short: the first bytes of the new record over the old one, or a
-    // new record that lost its tail.
+    // new record that lost its tail. Where the old record happens to hold the very byte the write
+    // would have put next, the record would be one byte further along than the cut says, so that
+    // byte is flipped: a cut after all but the last byte must not leave the whole record.
     for written in [1u64, 20, 1 + MESSAGE, RECORD - 32, RECORD - 1] {
         let (fixture, .., plan, other) = funded(2);
         let free = peek(&fixture.path, record_offset(2, 1), RECORD);
@@ -928,6 +930,9 @@ fn a_damaged_reservation_never_releases_a_signature() {
         let bound = peek(&fixture.path, record_offset(2, 1), RECORD);
         let mut torn = free.clone();
         torn[..written as usize].copy_from_slice(&bound[..written as usize]);
+        if torn[written as usize] == bound[written as usize] {
+            torn[written as usize] ^= 1;
+        }
         poke(&fixture.path, record_offset(2, 1), &torn);
         let journal = Journal::open(&fixture.path).unwrap();
         for spend in [&plan, &other] {
