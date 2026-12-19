@@ -72,14 +72,11 @@ A wallet follows this flow:
    where `next` is what the sigscheme holds afterwards: the same key, or
    a new one that replaces it. `coins` and `transfers` add what the
    spend takes, `outputs` whom it pays, and `fee` its fee: what is left
-   comes back at the account's address. `TxContextExt::spend` lays the
-   spend into an Argent `TxContext` and leaves the witness of the
-   sigscheme open. `Spend::message` checks the transaction and gives
-   what the key signs, `Schnorr::sign` signs it with the caller's
-   `Keypair` (the crate holds no key), and `TxContextExt::signature`
-   puts the signature into the witness. `Spend::assemble_relayable`
-   builds the transaction and runs it. `successors` gives the account
-   and the sigscheme afterwards.
+   comes back at the account's address. `Spend::authorize` checks the
+   transaction, hands what the key signs to `Schnorr::sign` with the
+   caller's `Keypair` (the crate holds no key), puts the signature into
+   the witness, and builds the transaction and runs it. `successors`
+   gives the account and the sigscheme afterwards.
 3. **Change the controller.** `change_controller` points the account at
    another controller. The key approves that like any other part of the
    spend. `close` ends the account for good instead, and the transaction
@@ -91,7 +88,6 @@ input before it
 ([kaa-examples-policy-recovery-contract](../../policy/recovery/README.md)).
 
 ```rust
-use argent_runtime::TxContext;
 use kaa_devkit::{Spend, prelude::*};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 
@@ -101,11 +97,9 @@ let controller = state.verify_genesis(&opening)?;
 
 // `account` is the opened account that names `controller.id`.
 let spend = Spend::new(&account, &controller, state).coins(coins).outputs(vec![payee]).fee(fee);
-let context = TxContext::new().spend(&spend)?;
-// Every check of the transaction, then 64 bytes, the same for the same transaction.
-let signature = Schnorr::sign(&keypair, &spend.message(&context)?)?;
-// Runs every input, checks the relay fee floor.
-let tx = spend.assemble_relayable(&context.signature(&spend, &signature)?)?;
+// Every check of the transaction, then 64 bytes, the same for the same transaction, and the run
+// of every input with the check of the relay fee floor.
+let tx = spend.authorize(|message| Schnorr::sign(&keypair, message))?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

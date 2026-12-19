@@ -36,7 +36,7 @@ once it is spent.
 | `ArtifactExt` | What the devkit asks of a compiled app: `entry_signature_script`, the signature script that spends an output of any of its contracts, which `Controller::signature_script` returns for a controller's own app and a test uses to build what the runtime would refuse to. |
 | `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its compiled app, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). The compiled app is `ARTIFACT`, the artifact the Argent compiler writes for the controller's sources, which the crate ships: `app` gives it as an Argent `Artifact`, read once. Nothing is compiled when the library runs. A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the reference to its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_caller_ref`). |
 | `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash (`message`), how it signs (`sign`), the arguments of its witness, and what it refuses beyond the spend's own checks. |
-| `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers, and what it pays: its `outputs`, and its `fee` if it takes its change, one output at the account's address with what its inputs hold beyond its outputs and the fee. `Spend::new` starts one that keeps the account. `entries` gives the UTXO entries it spends, in input order, and after a transaction `successors` gives the account and the sigscheme, and `change` the coin that came back. `message` gives what its key signs for the transaction a context describes, and `assemble` and `assemble_relayable` build that transaction over the apps the spend runs (`apps`), its sigscheme's and its tokens', and run every input. |
+| `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers, and what it pays: its `outputs`, and its `fee` if it takes its change, one output at the account's address with what its inputs hold beyond its outputs and the fee. `Spend::new` starts one that keeps the account. `entries` gives the UTXO entries it spends, in input order, and after a transaction `successors` gives the account and the sigscheme, and `change` the coin that came back. `authorize` builds the transaction of the spend alone with the signer it is given. `message` gives what its key signs for the transaction a context describes, and `assemble` and `assemble_relayable` build that transaction over the apps the spend runs (`apps`), its sigscheme's and its tokens', and run every input. |
 | `TxContextExt` | What the devkit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, and `entries` gives the UTXO entries it spends, in input order. `assemble` builds the transaction it describes over the apps given, those of its actors, runs every input and commits the storage mass, and `unsigned` gives that transaction as the engine's signing hash covers it. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](docs/tokens.md)). |
 | `prelude` | The devkit's traits in one import, `use kaa_devkit::prelude::*;`: the extension traits above, `Controller` and `SigScheme`. |
@@ -60,13 +60,17 @@ A wallet follows this flow:
    the account and the sigscheme (`path`), coins and token transfers,
    the outputs it pays to (`outputs`) and its fee (`fee`): what the
    spend's inputs hold beyond both comes back at the account's address.
-   `TxContextExt::spend` lays the spend into an Argent `TxContext` and
-   leaves the witness of its sigscheme open. On an empty context that is
-   the whole transaction. Whatever else a transaction holds is the
-   caller's to add to the context: a lock time, an ordinary coin that
-   pays the fee. `Spend::message` checks the finished context and gives
-   what the key signs, `TxContextExt::signature` puts the signature in,
-   and `Spend::assemble_relayable` builds the transaction and runs it.
+   `Spend::authorize` builds the transaction of that spend alone: it
+   runs every check, hands what the key signs to the signer it is given,
+   and builds and runs the signed transaction. A key held elsewhere, or
+   a transaction with other parts, takes the three steps it is made of
+   one by one. `TxContextExt::spend` lays the spend into an Argent
+   `TxContext` and leaves the witness of its sigscheme open. Whatever
+   else a transaction holds is the caller's to add to the context: a
+   lock time, an ordinary coin that pays the fee. `Spend::message`
+   checks the finished context and gives what the key signs,
+   `TxContextExt::signature` puts the signature in, and
+   `Spend::assemble_relayable` builds the transaction and runs it.
    `Spend::successors` gives the account and the sigscheme afterwards,
    and `Spend::change` the coin that came back at the address.
 4. **Change the controller.** `Spend::change_controller` makes the account
@@ -80,7 +84,6 @@ A wallet follows this flow:
    there or keeps a token output for the account.
 
 ```rust
-use argent_runtime::TxContext;
 use kaa_core_account::{Account, Address};
 use kaa_devkit::{Spend, prelude::*};
 
@@ -94,12 +97,9 @@ let spend = Spend::new(&account, &controller, next_state)
     .coins(coins)
     .outputs(vec![payee])
     .fee(fee);  // what is left comes back at the account's address
-let context = TxContext::new().spend(&spend)?;  // the witness of the sigscheme stays open
-// Every check of the transaction, then what the key signs for it.
-let message = spend.message(&context)?;
-let signature = sign(&message);  // with the sigscheme's key, wherever it is
-// Runs every input, checks the relay fee.
-let tx = spend.assemble_relayable(&context.signature(&spend, &signature)?)?;
+// Every check of the transaction, the signature by the sigscheme's key over what the spend gives
+// it, and the run of every input with the check of the relay fee.
+let tx = spend.authorize(|message| sign(message))?;
 let (account, controller) = spend.successors(&tx)?;
 let change = spend.change(&tx)?;  // the coin that came back, if anything was left
 ```
