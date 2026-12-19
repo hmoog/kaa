@@ -144,6 +144,43 @@ impl<S: SigScheme> Spend<S> {
         self.inputs().into_iter().map(|coin| coin.utxo.clone()).collect()
     }
 
+    /// The change of a spend that pays a fee ([`Spend::fee`]): one output at the account's address
+    /// with what the spend's inputs hold beyond its outputs and the fee. `None` for a spend that
+    /// pays no fee of its own, or leaves nothing. Refused if its inputs hold less.
+    pub fn change_output(&self) -> Result<Option<TransactionOutput>> {
+        let Some(fee) = self.fee else { return Ok(None) };
+        // Every successor holds what its input held. What is left to count is what the spend takes,
+        // its coins and token inputs and the account itself when it closes, and what it pays.
+        let mut taken: Vec<u64> = self.coins.iter().map(|coin| coin.utxo.amount).collect();
+        if self.account_operation == AccountOperation::Close {
+            taken.push(self.account.coin.utxo.amount);
+        }
+        let mut paid: Vec<u64> = self.outputs.iter().map(|output| output.value).collect();
+        for transfer in &self.transfers {
+            taken.extend(transfer.inputs.iter().map(|input| input.coin.utxo.amount));
+            paid.extend(transfer.outputs.iter().map(|output| output.value));
+        }
+        paid.push(fee);
+        let taken = taken.into_iter().try_fold(0u64, u64::checked_add);
+        let rest = taken.and_then(|taken| paid.into_iter().try_fold(taken, u64::checked_sub));
+        match rest.ok_or(Error::InsufficientFunds)? {
+            0 => Ok(None),
+            rest => {
+                let address = Address::try_new(self.account.id)?.script_public_key();
+                Ok(Some(TransactionOutput::new(rest, address)))
+            }
+        }
+    }
+
+    /// The change after this spend confirms in `tx`: the coin at the account's address that holds
+    /// [`Spend::change_output`], or `None` if the spend makes none.
+    pub fn change(&self, tx: &Transaction) -> Result<Option<Coin>> {
+        let Some(change) = self.change_output()? else { return Ok(None) };
+        let made = tx.outputs.iter().rposition(|output| *output == change);
+        let index = u32::try_from(made.ok_or(Error::MissingOutput)?)?;
+        Ok(Some(Coin::from_output(tx, index)?))
+    }
+
     /// The apps the spend runs: its sigscheme's, then the program of each token it moves.
     pub fn apps(&self) -> Result<Vec<&Artifact>> {
         let mut apps: Vec<&Artifact> = vec![S::app()?];
@@ -171,11 +208,11 @@ impl<S: SigScheme> Spend<S> {
     /// every policy that is asked about a change answers one, no policy is an account, every policy
     /// asks for the controller that stands after it on the path, neither the account nor a policy
     /// that is changed names the account, every coin is at the account's address, the token's own
-    /// rules will accept each transfer, a spend that closes the account keeps no token output for
-    /// it, the signing controller's library accepts what it holds afterwards
-    /// ([`crate::Controller::check`]), and the sigscheme has no objection of its own
-    /// ([`SigScheme::check_spend`]). What a policy names, asks and answers is taken as its
-    /// [`Policy`] says it.
+    /// rules will accept each transfer, the spend's inputs hold its outputs and its fee, a spend
+    /// that closes the account keeps neither change nor a token output for it, the signing
+    /// controller's library accepts what it holds afterwards ([`crate::Controller::check`]), and
+    /// the sigscheme has no objection of its own ([`SigScheme::check_spend`]). What a policy names,
+    /// asks and answers is taken as its [`Policy`] says it.
     pub fn check(&self) -> Result<()> {
         self.account.check()?;
         let mut changed = self.changes_account()?;
@@ -203,7 +240,7 @@ impl<S: SigScheme> Spend<S> {
         self.check_names()?;
         Address::try_new(self.account.id)?.check_coins(&self.coins)?;
         Transfer::check_all(self.account.id, &self.transfers, !self.coins.is_empty())?;
-        self.check_keeps_no_token_when_closing()?;
+        self.check_keeps_nothing_when_closing()?;
         self.next_state
             .check(self.sigscheme.id)
             .map_err(|error| Error::NextState(Box::new(error)))?;
@@ -243,7 +280,6 @@ impl<S: SigScheme> Spend<S> {
     /// [`TxContextExt::spend`] of this spend on `context`.
     pub(crate) fn append<'a>(&self, mut context: TxContext<'a>) -> Result<TxContext<'a>> {
         self.check()?;
-        let (inputs, outputs) = (context.inputs.len(), context.outputs.len());
         let mut changed = self.changes_account()?;
         context = context.account(&self.account, self.account_operation)?;
         for policy in &self.path {
@@ -291,13 +327,9 @@ impl<S: SigScheme> Spend<S> {
         for transfer in &self.transfers {
             context = transfer.append(context, self.account.id, coin)?;
         }
-        let Some(fee) = self.fee else { return Ok(context) };
-        match Self::rest(&context, inputs, outputs, fee)? {
-            0 => Ok(context),
-            rest => {
-                let address = Address::try_new(self.account.id)?.script_public_key();
-                Ok(context.output(address, None, rest))
-            }
+        match self.change_output()? {
+            Some(change) => Ok(context.output(change.script_public_key, None, change.value)),
+            None => Ok(context),
         }
     }
 
@@ -325,19 +357,6 @@ impl<S: SigScheme> Spend<S> {
         arguments.extend(S::arguments(self, signature)?);
         actor.entry.args = EntryArgs::Static(arguments);
         Ok(context)
-    }
-
-    /// What the inputs of `context` from input `inputs` on hold beyond its outputs from output
-    /// `outputs` on and `fee`. Refused if they hold less.
-    fn rest(context: &TxContext<'_>, inputs: usize, outputs: usize, fee: u64) -> Result<u64> {
-        let mut rest = Some(0u64);
-        for entry in &context.entries()[inputs..] {
-            rest = rest.and_then(|rest| rest.checked_add(entry.amount));
-        }
-        for made in context.outputs[outputs..].iter().map(|output| output.value).chain([fee]) {
-            rest = rest.and_then(|rest| rest.checked_sub(made));
-        }
-        rest.ok_or(Error::InsufficientFunds)
     }
 
     /// Whether the spend changes the account ([`Account::is_changed_by`]). Refused as
@@ -399,11 +418,16 @@ impl<S: SigScheme> Spend<S> {
         Ok(())
     }
 
-    /// A spend that closes the account keeps no token output for it: nothing moves a token output
-    /// that names the account once the account is closed.
-    fn check_keeps_no_token_when_closing(&self) -> Result<()> {
+    /// The spend's inputs hold its outputs and its fee, and a spend that closes the account keeps
+    /// nothing for it: neither its change, at an address where nothing is released afterwards, nor
+    /// a token output that names the account, which nothing moves once the account is closed.
+    fn check_keeps_nothing_when_closing(&self) -> Result<()> {
+        let change = self.change_output()?;
         if self.account_operation != AccountOperation::Close {
             return Ok(());
+        }
+        if change.is_some() {
+            return Err(Error::ChangeKeptForClosed);
         }
         for transfer in &self.transfers {
             if transfer.keeps_for(self.account.id)? {

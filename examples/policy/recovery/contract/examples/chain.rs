@@ -77,28 +77,33 @@ impl Keys {
     }
 
     /// A spend of `account` for the next key of this journal to sign, with `path` between the
-    /// account and this controller. It takes the one `coin`.
-    fn spend(&self, account: &Live<Account>, path: Vec<Policy>, coin: &Coin) -> Result<Spend<Ots>> {
+    /// account and this controller. It takes the one `coin`, pays `paid` to an ordinary script, and
+    /// the rest of the coin comes back at the account's address, less the fee.
+    fn spend(
+        &self,
+        account: &Live<Account>,
+        path: Vec<Policy>,
+        coin: &Coin,
+        paid: u64,
+    ) -> Result<Spend<Ots>> {
         let next = self.journal.next(&self.sigscheme.state)?;
-        Ok(Spend::new(account, &self.sigscheme, next).path(path).coins(vec![coin.clone()]))
+        let payee = TransactionOutput::new(paid, ScriptPublicKey::ordinary());
+        Ok(Spend::new(account, &self.sigscheme, next)
+            .path(path)
+            .coins(vec![coin.clone()])
+            .outputs(Vec::from_iter((paid > 0).then_some(payee)))
+            .fee(FEE))
     }
 
     /// Have the journal sign for `spend` in its transaction and run that in the script engine.
-    /// `paid` goes to an ordinary script and the rest of the coin comes back at the account's
-    /// address, less the fee. Returns the transaction and the entries it spends.
-    fn authorize(&self, spend: &Spend<Ots>, paid: u64) -> Result<(Transaction, Vec<UtxoEntry>)> {
-        let payee = TransactionOutput::new(paid, ScriptPublicKey::ordinary());
-        let spend = spend.clone().outputs(Vec::from_iter((paid > 0).then_some(payee))).fee(FEE);
-        Ok((self.journal.authorize(&spend)?.transaction, spend.entries()))
+    /// Returns the transaction and the entries it spends.
+    fn authorize(&self, spend: &Spend<Ots>) -> Result<(Transaction, Vec<UtxoEntry>)> {
+        Ok((self.journal.authorize(spend)?.transaction, spend.entries()))
     }
 
     /// [`Keys::authorize`], and take the transaction as confirmed: this controller is one key on.
-    fn carry_out(
-        &mut self,
-        spend: &Spend<Ots>,
-        paid: u64,
-    ) -> Result<(Transaction, Vec<UtxoEntry>)> {
-        let signed = self.authorize(spend, paid)?;
+    fn carry_out(&mut self, spend: &Spend<Ots>) -> Result<(Transaction, Vec<UtxoEntry>)> {
+        let signed = self.authorize(spend)?;
         self.sigscheme = spend.successors(&signed.0)?.1;
         Ok(signed)
     }
@@ -118,9 +123,10 @@ fn open_policy(tag: u8, spend: Hash, recovery: Recovery) -> Result<Live<Recovery
     Ok(state.verify_genesis(&tx)?)
 }
 
-/// The coin that came back at the account's address: the last output.
-fn change(tx: &Transaction) -> Result<Coin> {
-    Ok(Coin::from_output(tx, tx.outputs.len() as u32 - 1)?)
+/// The account and the coin at its address after `spend` confirms in `tx`.
+fn after(spend: &Spend<Ots>, tx: &Transaction) -> Result<(Live<Account>, Coin)> {
+    let change = spend.change(tx)?.ok_or("the spend leaves change at the account's address")?;
+    Ok((spend.successors(tx)?.0, change))
 }
 
 fn show(tx: &Transaction, entries: &[UtxoEntry]) -> Result<u64> {
@@ -178,8 +184,8 @@ fn main() -> Result<()> {
     println!("   account ID {}", short(&account.id.as_bytes()));
     println!("   receive address {address}");
     let coin = deposit(account.id, 0x71, 100 * KAS);
-    let spend = first.spend(&account, vec![], &coin)?;
-    let (paid, entries) = first.carry_out(&spend, 10 * KAS)?;
+    let spend = first.spend(&account, vec![], &coin, 10 * KAS)?;
+    let (paid, entries) = first.carry_out(&spend)?;
     let direct_bytes = show(&paid, &entries)?;
     println!(
         "   A payment of 10 KAS: the account, the controller that signs, and the coin at its address."
@@ -187,7 +193,7 @@ fn main() -> Result<()> {
     println!(
         "   Nothing stands between the account and S1. If the journal of S1 is lost, so is the account."
     );
-    let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
+    let (account, coin) = after(&spend, &paid)?;
 
     step(3, "Open two levels of recovery");
     let (mut second, mut third) = (Keys::open(work, 0x22)?, Keys::open(work, 0x33)?);
@@ -212,28 +218,29 @@ fn main() -> Result<()> {
     );
 
     step(4, "S1 signs the account over to level 1");
-    let spend = first.spend(&account, vec![], &coin)?.change_controller(level1.id);
-    let (moved, entries) = first.carry_out(&spend, 0)?;
+    let spend = first.spend(&account, vec![], &coin, 0)?.change_controller(level1.id);
+    let (moved, entries) = first.carry_out(&spend)?;
     show(&moved, &entries)?;
-    let (account, coin) = (spend.successors(&moved)?.0, change(&moved)?);
+    let (account, coin) = after(&spend, &moved)?;
     level1.check_named_by(&account)?;
     println!("   The account names level 1 now. Its ID stayed, and so did its address: {}", {
         Address::try_new(account.id)?.p2sh_address(Prefix::Testnet) == address
     });
 
     step(5, "Pay through level 1");
-    let spend = first.spend(&account, vec![level1.on_spend_path()?], &coin)?;
-    let (paid, entries) = first.carry_out(&spend, 10 * KAS)?;
+    let spend = first.spend(&account, vec![level1.on_spend_path()?], &coin, 10 * KAS)?;
+    let (paid, entries) = first.carry_out(&spend)?;
     let behind_bytes = show(&paid, &entries)?;
     println!(
         "   The same payment with one more input and output: level 1 on its spend path, which checks no signature."
     );
     println!("   That level adds {} bytes to the payment.", behind_bytes - direct_bytes);
-    let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
+    let (account, coin) = after(&spend, &paid)?;
     let level1 = level1.successor(&level1.state, &paid)?;
-    let leaving =
-        first.spend(&account, vec![level1.on_spend_path()?], &coin)?.change_controller(first.id());
-    let refused = first.authorize(&leaving, 0).is_err();
+    let leaving = first
+        .spend(&account, vec![level1.on_spend_path()?], &coin, 0)?
+        .change_controller(first.id());
+    let refused = first.authorize(&leaving).is_err();
     println!(
         "   S1 cannot take the account back out: the account would ask level 1 about a change, and its spend path answers none: {refused}"
     );
@@ -244,8 +251,8 @@ fn main() -> Result<()> {
         |level1: &Live<RecoveryPolicy>, level2: &Live<RecoveryPolicy>| -> Result<Vec<Policy>> {
             Ok(vec![level1.on_recovery_path(&level1.state)?, level2.on_spend_path()?])
         };
-    let spend = second.spend(&account, way(&level1, &level2)?, &coin)?;
-    let (paid, entries) = second.carry_out(&spend, 10 * KAS)?;
+    let spend = second.spend(&account, way(&level1, &level2)?, &coin, 10 * KAS)?;
+    let (paid, entries) = second.carry_out(&spend)?;
     show(&paid, &entries)?;
     println!(
         "   Inputs: the account, level 1 on its recovery path, level 2 on its spend path, S2, the coin at the address."
@@ -253,27 +260,27 @@ fn main() -> Result<()> {
     println!(
         "   Level 1 comes back as it was, so it asks level 2 about a spend, and level 2 asks S2."
     );
-    let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
+    let (account, coin) = after(&spend, &paid)?;
     let level1 = level1.successor(&level1.state, &paid)?;
     let level2 = level2.successor(&level2.state, &paid)?;
     let fresh = Keys::open(work, 0x1a)?;
     let next = RecoveryPolicy { spend: fresh.id(), ..level1.state };
     let renaming = vec![level1.on_recovery_path(&next)?, level2.on_spend_path()?];
-    let refused = second.authorize(&second.spend(&account, renaming, &coin)?, 0).is_err();
+    let refused = second.authorize(&second.spend(&account, renaming, &coin, 0)?).is_err();
     println!(
         "   S2 cannot give level 1 another sigscheme: level 1 would ask level 2 about a change: {refused}"
     );
     let moving =
-        second.spend(&account, way(&level1, &level2)?, &coin)?.change_controller(second.id());
-    let refused = second.authorize(&moving, 0).is_err();
+        second.spend(&account, way(&level1, &level2)?, &coin, 0)?.change_controller(second.id());
+    let refused = second.authorize(&moving).is_err();
     println!("   Nor can it move the account: {refused}");
     println!("   No key was used for either: {}", second.next_key_is_free()?);
 
     step(7, "S3 gives level 1 a fresh sigscheme");
     let mut fresh = fresh;
     let path = vec![level1.on_recovery_path(&next)?, level2.on_recovery_path(&level2.state)?];
-    let spend = third.spend(&account, path, &coin)?;
-    let (repaired, entries) = third.carry_out(&spend, 0)?;
+    let spend = third.spend(&account, path, &coin, 0)?;
+    let (repaired, entries) = third.carry_out(&spend)?;
     show(&repaired, &entries)?;
     println!(
         "   Inputs: the account, levels 1 and 2 on their recovery paths, S3, the coin at the address."
@@ -284,21 +291,21 @@ fn main() -> Result<()> {
     println!(
         "   S3 signed all of it. Its journal ran the repair in the script engine before it bound a key."
     );
-    let (account, coin) = (spend.successors(&repaired)?.0, change(&repaired)?);
+    let (account, coin) = after(&spend, &repaired)?;
     let level1 = level1.successor(&next, &repaired)?;
     let level2 = level2.successor(&level2.state, &repaired)?;
     println!("   Level 1 names the fresh sigscheme now: {}", level1.state.spend == fresh.id());
 
-    let late = first.spend(&account, vec![level1.on_spend_path()?], &coin)?;
-    let refused = first.authorize(&late, 10 * KAS).is_err();
+    let late = first.spend(&account, vec![level1.on_spend_path()?], &coin, 10 * KAS)?;
+    let refused = first.authorize(&late).is_err();
     println!(
         "   If the lost journal turns up: asked to pay, its signing library refuses, as level 1 asks the fresh sigscheme: {refused}"
     );
-    let spend = fresh.spend(&account, vec![level1.on_spend_path()?], &coin)?;
-    let (paid, entries) = fresh.carry_out(&spend, 10 * KAS)?;
+    let spend = fresh.spend(&account, vec![level1.on_spend_path()?], &coin, 10 * KAS)?;
+    let (paid, entries) = fresh.carry_out(&spend)?;
     show(&paid, &entries)?;
     println!("   The fresh sigscheme pays 10 KAS from the same account and the same address.");
-    let (account, coin) = (spend.successors(&paid)?.0, change(&paid)?);
+    let (account, coin) = after(&spend, &paid)?;
     let level1 = level1.successor(&level1.state, &paid)?;
 
     step(8, "S3 replaces S2 and itself, in one transaction");
@@ -309,8 +316,8 @@ fn main() -> Result<()> {
     };
     let path =
         vec![level1.on_recovery_path(&level1.state)?, level2.on_recovery_path(&second_next)?];
-    let spend = third.spend(&account, path, &coin)?;
-    let (repaired, entries) = third.carry_out(&spend, 0)?;
+    let spend = third.spend(&account, path, &coin, 0)?;
+    let (repaired, entries) = third.carry_out(&spend)?;
     show(&repaired, &entries)?;
     let level2 = level2.successor(&second_next, &repaired)?;
     println!(

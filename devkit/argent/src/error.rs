@@ -106,6 +106,11 @@ pub enum Error {
     #[error("the spend stands too far back among the inputs for a caller reference")]
     CallerRefRange,
 
+    /// A spend that closes the account takes its change at the account's address, where nothing is
+    /// released afterwards.
+    #[error("the spend closes the account and takes its change at the account's address")]
+    ChangeKeptForClosed,
+
     /// A spend that closes the account keeps a token output for it, which nothing moves afterwards.
     #[error("the spend closes the account and keeps a token output for it")]
     TokenKeptForClosed,
