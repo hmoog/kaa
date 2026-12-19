@@ -6,7 +6,9 @@ use kaspa_consensus_core::{
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
-use crate::{AccountExt, Coin, Controller, Error, P2sh, Result, TransactionExt};
+use crate::{
+    AccountExt, Coin, Controller, Error, P2sh, Policy, PolicyCall, Result, TransactionExt,
+};
 
 /// One live output of a covenant: its covenant ID, its coin and what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,5 +140,18 @@ impl<C: Controller> Live<C> {
     pub fn successor(&self, next: &C, tx: &Transaction) -> Result<Self> {
         let coin = self.coin.successor(tx, self.id)?;
         Ok(Live { id: self.id, coin, state: next.clone() })
+    }
+}
+
+/// One live output of a policy.
+impl<P: Policy> Live<P> {
+    /// This policy on a spend's path, taken through `call`. Refused if [`Live::check`] refuses the
+    /// output, if [`Controller::check`] refuses what the policy holds afterwards, and for a call
+    /// that its crate refuses.
+    pub fn call(&self, call: P::Call) -> Result<PolicyCall> {
+        self.check()?;
+        let next = self.state.next_state(&call);
+        next.check(self.id)?;
+        PolicyCall::new(self, &call, &next)
     }
 }

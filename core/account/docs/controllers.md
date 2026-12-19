@@ -249,19 +249,23 @@ signs the whole transaction, so it covers every policy without reading
 one, and it answers every caller. The policy asks for a covenant ID, so
 any sigscheme can stand behind it.
 
-In the library a policy's crate hands out a `Policy`, and the
-sigscheme's `Spend` lays it into the transaction: the account, the
-policies of the path and the sigscheme, each right after the input that
-asks it. The spend writes each controller the reference to the input
-before it, as changed if the account is changed or a policy before it on
-the path is (`Policy::changed`). It holds each policy to
-`Policy::asks_for`: a policy asks for the controller right after it, the
+In the library a policy's crate implements `Policy`: for each way
+through its script, the entry, its arguments, what the policy holds
+afterwards, which controller it asks and whether it answers a caller
+that is changed. `Live::call` makes a `PolicyCall` of a live policy and
+one such way, and the sigscheme's `Spend` lays it into the transaction:
+the account, the policies of the path and the sigscheme, each right
+after the input that asks it. The spend writes each controller the
+reference to the input before it, as changed if the account is changed
+or a policy before it on the path is (`PolicyCall::changed`: its
+successor holds another script than it does). It holds each policy to
+`Policy::asks`: a policy asks for the controller right after it, the
 last one for the signing sigscheme, and any other order is refused. And
-it refuses a policy that is asked about a change and whose witness
-answers none (`Policy::answers_change`). What a policy does not say of
-itself, the spend cannot read. The policy's own script refuses a
-transaction without the controller it asks, and `Spend::assemble` runs
-every script before it hands out a transaction.
+it refuses a policy that is asked about a change and whose entry answers
+none (`Policy::answers_change`). What a policy's crate says of it, the
+spend takes as said: it cannot read the script. The policy's own script
+refuses a transaction without the controller it asks, and
+`Spend::assemble` runs every script before it hands out a transaction.
 
 ## Names
 
@@ -323,7 +327,7 @@ An actor is named `<app in snake case>::<Actor>` (`Controller::ACTOR`), and `Con
 | Refuse for a reason of its own | An error type of the crate, which `Error::controller` of kaa-devkit takes. The devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back to a caller as the crate's type. |
 | Open and verify it | `Controller::genesis` and `Controller::verify_genesis` |
 | Sign, as a sigscheme | Implement `SigScheme`: the entry its witness calls, `authorize` unless it says otherwise, its `message` from the engine's signing hash, how its key signs it (`sign`), the `arguments` of its witness after the caller reference, which the spend puts first, and its own refusals in `check_spend`. `Spend::new` then gives a `Spend`, `TxContextExt::spend` lays it into a transaction, and `Spend::message` runs every check on that transaction before the key signs. |
-| Stand on the path, as a policy | Hand out a `Policy`: its output, its signature script without the caller reference it starts with (`Controller::signature_script_after_caller_ref`), the script public key of its successor, and `changed`, `answers_change`, `asks_for` and `names` as far as the crate knows them. `Policy::signature_script` puts the reference to its caller first. |
+| Stand on the path, as a policy | Implement `Policy`: a `Call` type for the ways through its script, and for each the `entry`, its `arguments` after the caller reference, the `next_state`, the controller it `asks` and whether it `answers_change`, and the controllers a state `names`. `Live::call` then gives a `PolicyCall` for a spend's path: it checks the live output and the state it holds afterwards, encodes the witness and works out whether the policy is changed. |
 | Ask and be asked | `CallerRef` of kaa-core-account: `CallerRef::new(index, changed)` and its `script`, and `Account::is_changed_by` for whether an operation changes an account. |
 | Find a successor | `Coin::successor`: the one output bound to the coin's input under its covenant ID, at any index. |
 | Build a transaction by hand | `TxContextExt::account` for the account and its successor, `TxContext::actor_input` and `actor_output` for the controller, with the reference to its caller as the first argument of its entry. `TxContextExt::unsigned` gives the transaction to sign, over the apps of its actors, `Live<Account>::check_continued` checks it before signing, and `TxContextExt::assemble` builds it. |

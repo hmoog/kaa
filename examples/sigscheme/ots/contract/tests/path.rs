@@ -4,11 +4,11 @@
 //! tests of this crate. Here policies stand between the account and it. The account names the first
 //! of them, each names the next, and the last names the sigscheme. None of them checks a signature.
 //!
-//! This crate ships no policy. A [`Spend`] takes them as a path of [`Policy`]s: for each one its
-//! output, the script that spends it and the script of its successor, made by whoever wrote it. The
-//! tests use the fixture in `tests/contracts/pass.ag`, which names one controller and asks it what
-//! its own caller asks. A real one is kaa-examples-policy-recovery-contract, and the tests of the
-//! two together are in that crate.
+//! This crate ships no policy. A [`Spend`] takes them as a path of [`PolicyCall`]s: for each one
+//! its output, the script that spends it and the script of its successor, made by whoever wrote it.
+//! The tests use the fixture in `tests/contracts/pass.ag`, which names one controller and asks it
+//! what its own caller asks. A real one is kaa-examples-policy-recovery-contract, and the tests of
+//! the two together are in that crate.
 //!
 //! What is shown:
 //!
@@ -28,7 +28,7 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 use argent_runtime::{Artifact, ArtifactValue, InputSigScript, state};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit::{
-    ArtifactExt, Coin, Error as DevkitError, Live, Policy, TransactionExt,
+    Coin, Controller, Error as DevkitError, Live, Policy, PolicyCall,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
 };
 use kaa_examples_sigscheme_ots_contract::Ots;
@@ -48,47 +48,91 @@ fn pass_policy() -> &'static Artifact {
     })
 }
 
-/// The live output of the fixture, which names `named`.
-#[derive(Clone)]
+/// What the fixture holds: the controller it names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Pass {
-    id: Hash,
-    coin: Coin,
     named: Hash,
+}
+
+/// One way through the fixture as its author describes it to the library. The fixture's script has
+/// one entry: it asks the controller it names, passes on what every caller asks, a change included,
+/// and comes back as it is. An author may say otherwise, and the library takes its word.
+#[derive(Clone, Copy, Debug)]
+struct PassCall {
+    /// What the fixture is said to hold afterwards.
+    next: Pass,
+    /// The controller it is said to ask.
+    asks: Hash,
+    /// Whether its entry is said to answer a caller that is changed.
+    answers_change: bool,
 }
 
 impl Pass {
     /// Fund a fixture output that names `named` and return it verified.
-    fn open(tag: u8, named: Hash) -> Self {
-        let script = script_of(pass_policy(), PASS, Self::state(named));
-        let tx = Coin::funding(tag, 5, RESERVE + FEE)
-            .genesis(InputSigScript::ordinary(), script.clone(), RESERVE, &[])
-            .unwrap();
-        let (id, coin) = tx.verify_singleton_genesis(&script).unwrap();
-        Self { id, coin, named }
+    fn open(tag: u8, named: Hash) -> Live<Self> {
+        let state = Self { named };
+        let funding = Coin::funding(tag, 5, RESERVE + FEE);
+        let tx = state.genesis(&funding, InputSigScript::ordinary(), RESERVE, &[]).unwrap();
+        state.verify_genesis(&tx).unwrap()
     }
 
-    fn state(named: Hash) -> BTreeMap<String, ArtifactValue> {
-        state! { named: named.as_bytes() }
+    /// The way through the fixture as it is: it asks the controller it names, answers a change and
+    /// comes back as it is.
+    fn honest(&self) -> PassCall {
+        PassCall { next: *self, asks: self.named, answers_change: true }
+    }
+}
+
+impl Controller for Pass {
+    fn values(&self) -> BTreeMap<String, ArtifactValue> {
+        state! { named: self.named.as_bytes() }
     }
 
-    /// The fixture as a policy: what its author hands to the library of whatever signs. Its witness
-    /// holds a caller reference and nothing else, it comes back as it is, and it passes on what
-    /// every caller asks, a change included.
-    fn policy(&self) -> Policy {
-        let caller_ref = [ArtifactValue::Bytes(caller_at(0, false).number().to_vec())];
-        Policy {
-            id: self.id,
-            coin: self.coin.clone(),
-            signature_script_after_caller_ref: pass_policy()
-                .entry_signature_script(PASS_CONTRACT, Self::state(self.named), "pass", &caller_ref)
-                .unwrap()[size_of::<CallerRef>()..]
-                .to_vec(),
-            next_script_public_key: self.coin.utxo.script_public_key.clone(),
-            changed: false,
-            answers_change: true,
-            asks_for: Some(self.named),
-            names: vec![self.named],
-        }
+    fn app() -> kaa_devkit::Result<&'static Artifact> {
+        Ok(pass_policy())
+    }
+
+    const ACTOR: &'static str = PASS;
+    const ARTIFACT: &'static str = "";
+}
+
+impl Policy for Pass {
+    fn entry(_call: &PassCall) -> &'static str {
+        "pass"
+    }
+
+    fn arguments(&self, _call: &PassCall) -> kaa_devkit::Result<Vec<ArtifactValue>> {
+        Ok(vec![])
+    }
+
+    fn next_state(&self, call: &PassCall) -> Self {
+        call.next
+    }
+
+    fn asks(&self, call: &PassCall) -> kaa_devkit::Result<Hash> {
+        Ok(call.asks)
+    }
+
+    fn answers_change(call: &PassCall) -> bool {
+        call.answers_change
+    }
+
+    fn names(&self) -> Vec<Hash> {
+        vec![self.named]
+    }
+
+    type Call = PassCall;
+}
+
+/// The fixture as a policy: what its author hands to the library of whatever signs.
+trait PassTestExt {
+    /// The fixture on a path, as it is ([`Pass::honest`]).
+    fn policy(&self) -> PolicyCall;
+}
+
+impl PassTestExt for Live<Pass> {
+    fn policy(&self) -> PolicyCall {
+        self.call(self.state.honest()).unwrap()
     }
 }
 
@@ -96,7 +140,7 @@ impl Pass {
 /// sigscheme on `chain`, with one coin of 10 KAS.
 struct Behind {
     account: Live<Account>,
-    passes: Vec<Pass>,
+    passes: Vec<Live<Pass>>,
     sigscheme: Live<Ots>,
     coin: Coin,
 }
@@ -116,8 +160,8 @@ fn behind(tag: u8, depth: u8, chain: &Chain) -> Behind {
 }
 
 impl Behind {
-    fn path(&self) -> Vec<Policy> {
-        self.passes.iter().map(Pass::policy).collect()
+    fn path(&self) -> Vec<PolicyCall> {
+        self.passes.iter().map(PassTestExt::policy).collect()
     }
 
     /// The whole coin paid out, less the fee.
@@ -156,8 +200,9 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     assert_eq!(sigscheme.state.public_key, chain.after(0));
     sigscheme.check().unwrap();
     let policy = &plan.path[0];
-    let again = policy.successor(&tx).unwrap();
-    assert_eq!(again.utxo, policy.coin.utxo);
+    let again = scene.passes[0].successor(&scene.passes[0].state, &tx).unwrap();
+    assert_eq!(again.coin, policy.successor(&tx).unwrap());
+    assert_eq!(again.coin.utxo, policy.coin().utxo);
 
     // The policy's witness holds the reference to the account, no signature and nothing else about
     // the transaction. The witness of the controller that signs starts with the reference to the
@@ -172,7 +217,7 @@ fn the_controller_signs_from_behind_a_policy_it_does_not_know() {
     let next = plan
         .clone()
         .account(account)
-        .path(vec![Policy { coin: again, ..policy.clone() }])
+        .path(vec![again.policy()])
         .sigscheme(sigscheme)
         .next_state(Ots { public_key: chain.after(1) })
         .coins(vec![])
@@ -198,7 +243,7 @@ fn the_controller_signs_from_behind_two_policies() {
     swapped.path.swap(0, 1);
     assert_refused!(
         swapped.message(),
-        DevkitError::NotNamed(id) if id == swapped.path[0].id
+        DevkitError::NotNamed(id) if id == swapped.path[0].id()
     );
 
     // Built by hand in that order, and signed for exactly as it stands. The policy the account
@@ -250,7 +295,7 @@ fn the_signature_covers_every_policy() {
     let elsewhere = Pass::open(0x38, scene.sigscheme.id);
     let mut renamed = honest.clone();
     renamed.outputs[1].script_public_key =
-        script_of(pass_policy(), PASS, Pass::state(elsewhere.id));
+        Pass { named: elsewhere.id }.script_public_key().unwrap();
     renamed.assert_rejected(&entries, plan.sigscheme_index());
 
     let mut drained = honest.clone();
@@ -361,19 +406,19 @@ fn the_library_refuses_what_it_can_see_is_wrong_with_a_path() {
     );
 
     // A policy whose output is not of the covenant it claims.
-    let mut forged = scene.payment(&chain);
-    forged.path[0].coin = Coin::ordinary(0x59, RESERVE);
+    let forged = Live { coin: Coin::ordinary(0x59, RESERVE), ..scene.passes[0].clone() };
     assert_refused!(
-        forged.message(),
+        forged.call(forged.state.honest()),
         DevkitError::WrongCovenant(id) if id == scene.passes[0].id
     );
 
-    // A policy that comes back under another script than it has. Whether that is a change is the
-    // policy's own to say, and the library has no objection: the signature covers the successor.
-    // This fixture has no entry that changes it, so its own script refuses the transaction.
+    // A policy that comes back under another script than it has is changed, and the library has no
+    // objection: the signature covers the successor. This fixture has no entry that changes it, so
+    // its own script refuses the transaction.
+    let renaming = PassCall { next: Pass { named: other.id }, ..scene.passes[0].state.honest() };
     let mut changing = scene.payment(&chain);
-    changing.path[0].next_script_public_key = script_of(pass_policy(), PASS, Pass::state(other.id));
-    changing.path[0].changed = true;
+    changing.path[0] = scene.passes[0].call(renaming).unwrap();
+    assert!(changing.path[0].changed());
     let message = changing.message().unwrap();
     assert!(changing.assemble(&chain.key(0).sign(&message.sighash)).is_err());
 
@@ -393,7 +438,9 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
     let chain = Chain::new(0x60, 4);
     let scene = behind(0x61, 2, &chain);
     let unanswering = |mut plan: Plan, at: usize| {
-        plan.path[at].answers_change = false;
+        let pass = &scene.passes[at];
+        plan.path[at] =
+            pass.call(PassCall { answers_change: false, ..pass.state.honest() }).unwrap();
         plan
     };
     let signed = |plan: &Plan| plan.assemble(&chain.key(0).sign(&plan.message().unwrap().sighash));
@@ -434,11 +481,15 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
     let closing = scene.payment(&chain).close();
     assert_refused!(unanswering(closing, 0).message(), DevkitError::PolicyAnswersNoChange(0));
 
-    // The first policy says it is changed: the second is asked about a change, and the first is
-    // not. The fixture's own script has no entry that changes it, so this plan is not run.
+    // The first policy is changed: the second is asked about a change, and the first is not. The
+    // fixture's own script has no entry that changes it, so this plan is not run.
+    let first = &scene.passes[0];
+    let next = Pass { named: Hash::from_bytes([0x6f; 32]) };
+    let renaming = PassCall { next, ..first.state.honest() };
     let mut changed = scene.payment(&chain);
-    changed.path[0].changed = true;
-    unanswering(changed.clone(), 0).message().unwrap();
+    changed.path[0] = first.call(PassCall { answers_change: false, ..renaming }).unwrap();
+    changed.message().unwrap();
+    changed.path[0] = first.call(renaming).unwrap();
     assert_refused!(unanswering(changed, 1).message(), DevkitError::PolicyAnswersNoChange(1));
 }
 
@@ -446,9 +497,9 @@ fn the_library_refuses_a_policy_that_is_asked_about_a_change_and_answers_none() 
 fn the_journal_runs_a_path_before_it_binds_a_key() {
     // What a policy names the library reads only as far as the policy says it: it does not know
     // what the policy is. A policy that says it asks for a controller the spend does not hold is
-    // refused before anything is signed. One that does not say so refuses the transaction in the
-    // script engine, and the journal runs the whole transaction there before it binds a one-time
-    // key.
+    // refused before anything is signed. One whose author says otherwise than its script does
+    // refuses the transaction in the script engine, and the journal runs the whole transaction
+    // there before it binds a one-time key.
     let directory = tempfile::tempdir().unwrap();
     let journal =
         Journal::create_with_master(&directory.path().join("path.journal"), 4, [0x6a; 32]).unwrap();
@@ -465,9 +516,10 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
         (spend(&account, &sigscheme, next_public_key, vec![coin], vec![pay(10 * KAS - FEE)]))
             .path(vec![astray.policy()]);
     assert_refused!(said.message(), DevkitError::PolicyAsksElsewhere(0));
-    // A policy whose library does not say what it asks for: the library has no objection of its
-    // own.
-    let plan = said.clone().path(vec![Policy { asks_for: None, ..astray.policy() }]);
+    // A policy whose author says it asks for the controller that signs, which its script does not:
+    // the library takes the author's word and has no objection of its own.
+    let claimed = PassCall { asks: sigscheme.id, ..astray.state.honest() };
+    let plan = said.clone().path(vec![astray.call(claimed).unwrap()]);
     plan.message().unwrap();
     assert!(journal.authorize(&plan).is_err());
     assert!(!journal.status(None).unwrap().bound);
@@ -525,4 +577,3 @@ fn the_journal_runs_a_path_before_it_binds_a_key() {
 // ---------------------------------------------------------------------------
 
 const PASS: &str = "kaa_pass_fixture::Pass";
-const PASS_CONTRACT: &str = "Pass";

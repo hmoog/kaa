@@ -17,8 +17,8 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
     CallerRef,
 };
-use kaa_devkit::{Coin, Error as DevkitError, Live, Policy, Spend, TransactionExt};
-use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
+use kaa_devkit::{Coin, Error as DevkitError, Live, PolicyCall, Spend, TransactionExt};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_sigscheme_schnorr_masked_contract::SchnorrMasked;
 use kaa_examples_sigscheme_schnorr_masked_testing::*;
 use kaa_testing::Measurement;
@@ -48,7 +48,7 @@ fn scene() -> Scene {
 /// commitment of `next`.
 fn through(
     account: &Live<Account>,
-    policy: Policy,
+    policy: PolicyCall,
     sigscheme: &Live<SchnorrMasked>,
     next: Key,
     coin: Coin,
@@ -71,8 +71,8 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // and the recovery policy come back as they were, and this controller holds the next
     // commitment.
     let scene = scene();
-    let policy = scene.controller.on_spend_path().unwrap();
-    assert!(!policy.changed && !policy.answers_change);
+    let policy = scene.controller.call(RecoveryCall::Spend).unwrap();
+    assert!(!policy.changed() && !policy.answers_change());
     let plan = through(
         &scene.account,
         policy,
@@ -107,7 +107,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // transaction all the same, and the scripts refuse.
     let moving = through(
         &scene.account,
-        scene.controller.on_spend_path().unwrap(),
+        scene.controller.call(RecoveryCall::Spend).unwrap(),
         &scene.spender,
         Key(0x32),
         scene.coin.clone(),
@@ -128,7 +128,7 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
             inputs: vec![
                 Input::account(&scene.account, ChangeController(scene.spender.id)),
                 Input {
-                    coin: policy.coin.clone(),
+                    coin: policy.coin().clone(),
                     signature_script: policy.signature_script(&caller_ref),
                 },
                 Input::unsigned(scene.spender.coin.clone()),
@@ -162,8 +162,8 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let fresh = open_controller(0x60, Key(0x61));
     let names =
         RecoveryPolicy { spend: fresh.id, recovery: Recovery::Controller(scene.recoverer.id) };
-    let policy = scene.controller.on_recovery_path(&names).unwrap();
-    assert!(policy.changed && policy.answers_change);
+    let policy = scene.controller.call(RecoveryCall::Recover(names)).unwrap();
+    assert!(policy.changed() && policy.answers_change());
     let fee_only = vec![change_at(scene.account.id, scene.coin.utxo.amount - FEE)];
     let repair =
         through(&scene.account, policy, &scene.recoverer, Key(0x42), scene.coin.clone(), fee_only);
@@ -184,7 +184,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
 
     // The fresh spend controller pays from the same account.
     let coin = Coin::from_output(&tx, 3).unwrap();
-    let policy = controller.on_spend_path().unwrap();
+    let policy = controller.call(RecoveryCall::Spend).unwrap();
     let outputs = payment_outputs(&account, &coin);
     let payment =
         through(&account, policy.clone(), &fresh, Key(0x62), coin.clone(), outputs.clone());
@@ -192,15 +192,15 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     paid.assert_accepted(&payment.entries());
 
     // The library refuses to sign the same payment for the spend controller it replaced: the
-    // `Policy` the recovery policy hands out asks for the fresh one. Signed by hand, the recovery
-    // policy refuses: it no longer names that one.
+    // `PolicyCall` the recovery policy hands out asks for the fresh one. Signed by hand, the
+    // recovery policy refuses: it no longer names that one.
     let old = through(&account, policy, &scene.spender, Key(0x32), coin, outputs);
     assert_refused!(old.signing_hash(), DevkitError::PolicyAsksElsewhere(0));
     let (mut by_hand, entries) = Layout {
         inputs: vec![
             Input::account(&account, Keep),
             Input {
-                coin: old.path[0].coin.clone(),
+                coin: old.path[0].coin().clone(),
                 signature_script: old.path[0].signature_script(&caller_at(0, false)),
             },
             Input::unsigned(scene.spender.coin.clone()),

@@ -7,13 +7,14 @@
 //! its opening ([`AccountExt`]), an address of an account and the check of the coins there
 //! ([`AddressExt`]), one live output of a covenant ([`Live`]), which for an account carries the
 //! checks of a transaction that spends it, a coin ([`Coin`]), a policy on a spend's path
-//! ([`Policy`]), and what a wallet asks of a transaction: the check of an opening, its signing hash
-//! and fee, and its run in the script engine ([`TransactionExt`]).
+//! ([`PolicyCall`]), and what a wallet asks of a transaction: the check of an opening, its signing
+//! hash and fee, and its run in the script engine ([`TransactionExt`]).
 //!
 //! It builds the transactions with the Argent runtime: the [`Controller`] trait every controller
-//! implements, what it adds to a compiled app ([`ArtifactExt`]), the [`Spend`] every sigscheme
-//! signs, what it adds to a transaction context ([`TxContextExt`]), and KCC-20 tokens ([`kcc20`]).
-//! Whatever it refuses, it refuses with an [`Error`].
+//! implements, the [`Policy`] trait a policy adds to it, what it adds to a compiled app
+//! ([`ArtifactExt`]), the [`Spend`] every sigscheme signs, what it adds to a transaction context
+//! ([`TxContextExt`]), and KCC-20 tokens ([`kcc20`]). Whatever it refuses, it refuses with an
+//! [`Error`].
 //!
 //! Experimental research code. See `README.md`.
 
@@ -29,6 +30,7 @@ pub mod kcc20;
 mod live;
 mod p2sh;
 mod policy;
+mod policy_call;
 pub mod prelude;
 mod result;
 mod sig_scheme;
@@ -46,6 +48,7 @@ pub use error::Error;
 pub use live::Live;
 pub use p2sh::P2sh;
 pub use policy::Policy;
+pub use policy_call::PolicyCall;
 pub use result::Result;
 pub use sig_scheme::SigScheme;
 pub use spend::Spend;

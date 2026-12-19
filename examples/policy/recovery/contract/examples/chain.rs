@@ -21,8 +21,8 @@ use std::path::Path;
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Account, Address, CallerRef};
-use kaa_devkit::{Coin, Live, Policy, Spend, prelude::*};
-use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
+use kaa_devkit::{Coin, Live, PolicyCall, Spend, prelude::*};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_wallet::Journal;
 use kaa_testing::{
@@ -81,7 +81,7 @@ impl Keys {
     fn spend(
         &self,
         account: &Live<Account>,
-        path: Vec<Policy>,
+        path: Vec<PolicyCall>,
         coin: &Coin,
         paid: u64,
     ) -> Result<Spend<Ots>> {
@@ -226,7 +226,7 @@ fn main() -> Result<()> {
     });
 
     step(5, "Pay through level 1");
-    let spend = first.spend(&account, vec![level1.on_spend_path()?], &coin, 10 * KAS)?;
+    let spend = first.spend(&account, vec![level1.call(RecoveryCall::Spend)?], &coin, 10 * KAS)?;
     let (paid, entries) = first.carry_out(&spend)?;
     let behind_bytes = show(&paid, &entries)?;
     println!(
@@ -236,7 +236,7 @@ fn main() -> Result<()> {
     let (account, coin) = after(&spend, &paid)?;
     let level1 = level1.successor(&level1.state, &paid)?;
     let leaving = first
-        .spend(&account, vec![level1.on_spend_path()?], &coin, 0)?
+        .spend(&account, vec![level1.call(RecoveryCall::Spend)?], &coin, 0)?
         .change_controller(first.id());
     let refused = first.authorize(&leaving).is_err();
     println!(
@@ -246,8 +246,11 @@ fn main() -> Result<()> {
 
     step(6, "The journal of S1 is lost. S2 still pays");
     let way =
-        |level1: &Live<RecoveryPolicy>, level2: &Live<RecoveryPolicy>| -> Result<Vec<Policy>> {
-            Ok(vec![level1.on_recovery_path(&level1.state)?, level2.on_spend_path()?])
+        |level1: &Live<RecoveryPolicy>, level2: &Live<RecoveryPolicy>| -> Result<Vec<PolicyCall>> {
+            Ok(vec![
+                level1.call(RecoveryCall::Recover(level1.state))?,
+                level2.call(RecoveryCall::Spend)?,
+            ])
         };
     let spend = second.spend(&account, way(&level1, &level2)?, &coin, 10 * KAS)?;
     let (paid, entries) = second.carry_out(&spend)?;
@@ -263,7 +266,8 @@ fn main() -> Result<()> {
     let level2 = level2.successor(&level2.state, &paid)?;
     let fresh = Keys::open(work, 0x1a)?;
     let next = RecoveryPolicy { spend: fresh.id(), ..level1.state };
-    let renaming = vec![level1.on_recovery_path(&next)?, level2.on_spend_path()?];
+    let renaming =
+        vec![level1.call(RecoveryCall::Recover(next))?, level2.call(RecoveryCall::Spend)?];
     let refused = second.authorize(&second.spend(&account, renaming, &coin, 0)?).is_err();
     println!(
         "   S2 cannot give level 1 another sigscheme: level 1 would ask level 2 about a change: {refused}"
@@ -276,7 +280,10 @@ fn main() -> Result<()> {
 
     step(7, "S3 gives level 1 a fresh sigscheme");
     let mut fresh = fresh;
-    let path = vec![level1.on_recovery_path(&next)?, level2.on_recovery_path(&level2.state)?];
+    let path = vec![
+        level1.call(RecoveryCall::Recover(next))?,
+        level2.call(RecoveryCall::Recover(level2.state))?,
+    ];
     let spend = third.spend(&account, path, &coin, 0)?;
     let (repaired, entries) = third.carry_out(&spend)?;
     show(&repaired, &entries)?;
@@ -294,12 +301,12 @@ fn main() -> Result<()> {
     let level2 = level2.successor(&level2.state, &repaired)?;
     println!("   Level 1 names the fresh sigscheme now: {}", level1.state.spend == fresh.id());
 
-    let late = first.spend(&account, vec![level1.on_spend_path()?], &coin, 10 * KAS)?;
+    let late = first.spend(&account, vec![level1.call(RecoveryCall::Spend)?], &coin, 10 * KAS)?;
     let refused = first.authorize(&late).is_err();
     println!(
         "   If the lost journal turns up: asked to pay, its signing library refuses, as level 1 asks the fresh sigscheme: {refused}"
     );
-    let spend = fresh.spend(&account, vec![level1.on_spend_path()?], &coin, 10 * KAS)?;
+    let spend = fresh.spend(&account, vec![level1.call(RecoveryCall::Spend)?], &coin, 10 * KAS)?;
     let (paid, entries) = fresh.carry_out(&spend)?;
     show(&paid, &entries)?;
     println!("   The fresh sigscheme pays 10 KAS from the same account and the same address.");
@@ -312,8 +319,10 @@ fn main() -> Result<()> {
         spend: fresh_second.id(),
         recovery: Recovery::Controller(fresh_third.id()),
     };
-    let path =
-        vec![level1.on_recovery_path(&level1.state)?, level2.on_recovery_path(&second_next)?];
+    let path = vec![
+        level1.call(RecoveryCall::Recover(level1.state))?,
+        level2.call(RecoveryCall::Recover(second_next))?,
+    ];
     let spend = third.spend(&account, path, &coin, 0)?;
     let (repaired, entries) = third.carry_out(&spend)?;
     show(&repaired, &entries)?;
@@ -330,7 +339,7 @@ fn main() -> Result<()> {
     // and the level takes its recovery path at input 1.
     let last = open_policy(0x53, fresh.id(), Recovery::Never)?;
     let next = RecoveryPolicy { spend: fresh_second.id(), recovery: Recovery::Never };
-    let Err(refusal) = last.on_recovery_path(&next) else {
+    let Err(refusal) = last.call(RecoveryCall::Recover(next)) else {
         return Err("the library handed out the recovery path of a level that names none".into());
     };
     println!("   The library refuses: {refusal}.");

@@ -25,13 +25,18 @@
 
 mod keys;
 
+use std::collections::BTreeMap;
+
+use argent_runtime::ArtifactValue;
 use kaa_core_account::{Account, AccountOperation::ChangeController};
-use kaa_devkit::{AccountExt, Coin, Error as DevkitError, Live, P2sh, Policy};
+use kaa_devkit::{
+    AccountExt, Coin, Controller, Error as DevkitError, Live, P2sh, Policy, PolicyCall,
+};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaspa_consensus_core::{
     Hash,
-    tx::{Transaction, TransactionOutput, UtxoEntry},
+    tx::{ScriptPublicKey, Transaction, TransactionOutput, UtxoEntry},
 };
 use keys::{Keys, Level, agreeing, repaired};
 
@@ -306,22 +311,71 @@ fn wherever_the_inputs_stand_the_key_chain_of_a_lower_level_pays_and_changes_not
 // One key chain behind two recovery policies
 // ---------------------------------------------------------------------------
 
-/// `account` handed to a signing library as a policy, coming back holding `next`: what a caller who
-/// does not name the account would do to put it in a transaction.
-fn as_policy(account: &Live<Account>, next: &Account) -> Policy {
-    Policy {
-        id: account.id,
-        coin: account.coin.clone(),
-        signature_script_after_caller_ref: account
-            .state
-            .signature_script(ChangeController(next.controller))
-            .to_vec(),
-        next_script_public_key: next.script_public_key(),
-        changed: next.controller != account.state.controller,
-        answers_change: true,
-        asks_for: None,
-        names: vec![],
+/// An account dressed up as a policy: what a caller who does not name an account would write to
+/// put it in a transaction. Its script is the account's, and its one way through is the account's
+/// own witness, which leaves it holding another account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Disguised(Account);
+
+impl Controller for Disguised {
+    fn values(&self) -> BTreeMap<String, ArtifactValue> {
+        BTreeMap::new()
     }
+
+    fn script_public_key(&self) -> kaa_devkit::Result<ScriptPublicKey> {
+        Ok(self.0.script_public_key())
+    }
+
+    fn signature_script_after_caller_ref(
+        &self,
+        _entry: &str,
+        args: &[ArtifactValue],
+    ) -> kaa_devkit::Result<Vec<u8>> {
+        // An account's witness starts with no caller reference: all of it is the rest.
+        match args {
+            [ArtifactValue::Bytes(witness)] => Ok(witness.clone()),
+            _ => unreachable!("the disguise hands over the account's witness"),
+        }
+    }
+
+    const ACTOR: &'static str = "";
+    const ARTIFACT: &'static str = "";
+}
+
+impl Policy for Disguised {
+    fn entry(_next: &Account) -> &'static str {
+        ""
+    }
+
+    fn arguments(&self, next: &Account) -> kaa_devkit::Result<Vec<ArtifactValue>> {
+        let witness = self.0.signature_script(ChangeController(next.controller));
+        Ok(vec![ArtifactValue::Bytes(witness.to_vec())])
+    }
+
+    fn next_state(&self, next: &Account) -> Self {
+        Self(*next)
+    }
+
+    fn asks(&self, next: &Account) -> kaa_devkit::Result<Hash> {
+        Ok(next.controller)
+    }
+
+    fn answers_change(_next: &Account) -> bool {
+        true
+    }
+
+    fn names(&self) -> Vec<Hash> {
+        vec![]
+    }
+
+    type Call = Account;
+}
+
+/// `account` handed to a signing library as a policy, coming back holding `next`.
+fn as_policy(account: &Live<Account>, next: &Account) -> PolicyCall {
+    let disguised =
+        Live { id: account.id, coin: account.coin.clone(), state: Disguised(account.state) };
+    disguised.call(*next).unwrap()
 }
 
 #[test]

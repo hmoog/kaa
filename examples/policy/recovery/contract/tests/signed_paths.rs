@@ -6,7 +6,7 @@
 //! sigschemes of kaa-examples-sigscheme-ots-contract, each with a key chain of its own. So these
 //! tests show what the two scripts enforce together.
 //!
-//! Neither library knows the other. The recovery policy hands itself out as a `Policy`, on its
+//! Neither library knows the other. The recovery policy hands itself out as a `PolicyCall`, on its
 //! spend path or on its recovery path, and the signing library lays the policies between the
 //! account and the controller that signs. A payment, a repair and a move of the account are the
 //! same assembly with other policies.
@@ -32,8 +32,10 @@
 mod keys;
 
 use kaa_core_account::{Account, AccountOperation::Keep, Address};
-use kaa_devkit::{AddressExt, Coin, Controller, Error as DevkitError, Live, P2sh, Policy, Spend};
-use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy, RecoveryPolicyExt};
+use kaa_devkit::{
+    AddressExt, Coin, Controller, Error as DevkitError, Live, P2sh, PolicyCall, Spend,
+};
+use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_wallet::{Error::Devkit, Journal};
@@ -62,7 +64,7 @@ fn pair(tag: u8) -> Pair {
 impl Pair {
     /// The whole coin paid out, less the fee, signed for by `keys` with `path` between the account
     /// and them.
-    fn paying(&self, keys: &Keys, path: Vec<Policy>) -> Plan {
+    fn paying(&self, keys: &Keys, path: Vec<PolicyCall>) -> Plan {
         keys.plan(&self.account, path, vec![self.coin.clone()], vec![pay(10 * KAS - FEE)])
     }
 
@@ -73,7 +75,7 @@ impl Pair {
 
     /// The coin back at the account's address, less the fee, signed for by `keys` with `path`
     /// between the account and them.
-    fn keeping(&self, keys: &Keys, path: Vec<Policy>) -> Plan {
+    fn keeping(&self, keys: &Keys, path: Vec<PolicyCall>) -> Plan {
         keys.plan(
             &self.account,
             path,
@@ -142,16 +144,12 @@ fn another_key_chain_does_not_open_the_spend_path() {
     // own controller. The account's recovery policy does not name it.
     //
     // The signing library refuses to sign it: the policy says which controller it asks for, and
-    // that one is not the controller that signs. A policy that does not say so is refused by its
-    // own script, and the library runs every script when it assembles, so it does not hand out this
-    // transaction either.
+    // that one is not the controller that signs. Signed by hand past the library, the policy's own
+    // script refuses.
     let scene = pair(0x12);
     let stranger = Keys::open(0xa0);
     let plan = scene.paying(&stranger, vec![agreeing(&scene.controller)]);
     assert_refused!(plan.check(), DevkitError::PolicyAsksElsewhere(0));
-    let silent = plan.clone().path(vec![Policy { asks_for: None, ..plan.path[0].clone() }]);
-    silent.check().unwrap();
-    assert!(silent.assemble(&stranger.signature(&silent)).is_err());
     let (tx, entries) = stranger.signed_unrun(&plan);
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
 }
@@ -166,8 +164,8 @@ fn the_key_chain_that_spends_cannot_move_the_account() {
     let scene = pair(0x13);
     let elsewhere = open_policy(0xb1, scene.spending.id(), Recovery::Controller(scene.rescue.id()));
     let plan = scene.payment().change_controller(elsewhere.id);
-    assert!(!plan.path[0].answers_change);
-    assert!(repaired(&scene.controller, &scene.controller.state).answers_change);
+    assert!(!plan.path[0].answers_change());
+    assert!(repaired(&scene.controller, &scene.controller.state).answers_change());
     assert_refused!(plan.message(), DevkitError::PolicyAnswersNoChange(0));
     let (mut tx, entries) = scene.spending.signed_unrun(&plan);
     tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
@@ -204,9 +202,9 @@ fn the_key_chain_that_spends_cannot_change_the_two_names() {
         ScriptPublicKey::ordinary(),
         Address::try_new(scene.account.id).unwrap().script_public_key(),
     ] {
-        let policy = Policy { next_script_public_key: script, ..agreeing(controller) };
-        let plan = scene.paying(&scene.spending, vec![policy]);
-        let (tx, entries) = scene.spending.signed_unrun(&plan);
+        let mut outputs = honest.unsigned().unwrap().outputs;
+        outputs[AT_CONTROLLER].script_public_key = script;
+        let (tx, entries) = scene.spending.signed_unrun_over(&honest, outputs);
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
     }
 }
@@ -536,8 +534,8 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
     };
     for (wrong, why) in [(misnamed, WrongCovenant(twin.id)), (misstated, WrongState(controller.id))]
     {
-        assert_refused!(wrong.on_spend_path(), == why);
-        let repair = wrong.on_recovery_path(&controller.state);
+        assert_refused!(wrong.call(RecoveryCall::Spend), == why);
+        let repair = wrong.call(RecoveryCall::Recover(controller.state));
         assert_refused!(repair, == why);
     }
 
@@ -547,7 +545,7 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
         RecoveryPolicy { spend: controller.id, ..controller.state },
         RecoveryPolicy { recovery: Recovery::Controller(controller.id), ..controller.state },
     ] {
-        assert_eq!(own_refusal(controller.on_recovery_path(&next)), Error::NamesItself);
+        assert_eq!(own_refusal(controller.call(RecoveryCall::Recover(next))), Error::NamesItself);
     }
 
     // Nor a repair whose names could not be two controllers: zero for spending, which no output
@@ -555,12 +553,18 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
     // have names of their own in the recovery slot, `Recovery::Never` and `Recovery::NotYet`.
     let zero = kaspa_consensus_core::Hash::default();
     let spend_zero = RecoveryPolicy { spend: zero, ..controller.state };
-    assert_eq!(own_refusal(controller.on_recovery_path(&spend_zero)), Error::ZeroSpend);
+    assert_eq!(own_refusal(controller.call(RecoveryCall::Recover(spend_zero))), Error::ZeroSpend);
     let recovery_zero = RecoveryPolicy { recovery: Recovery::Controller(zero), ..controller.state };
-    assert_eq!(own_refusal(controller.on_recovery_path(&recovery_zero)), Error::ZeroRecovery);
+    assert_eq!(
+        own_refusal(controller.call(RecoveryCall::Recover(recovery_zero))),
+        Error::ZeroRecovery
+    );
     let one_for_both =
         RecoveryPolicy { spend: other.id(), recovery: Recovery::Controller(other.id()) };
-    assert_eq!(own_refusal(controller.on_recovery_path(&one_for_both)), Error::OneController);
+    assert_eq!(
+        own_refusal(controller.call(RecoveryCall::Recover(one_for_both))),
+        Error::OneController
+    );
 
     // What it is, it hands out.
     agreeing(controller);
@@ -569,7 +573,7 @@ fn a_policy_is_made_only_of_a_controller_that_is_what_it_says() {
 
 #[test]
 fn a_repair_that_names_an_account_of_the_spend_is_refused() {
-    // Shows: `on_recovery_path` makes a policy that installs the account's ID, as it does not know
+    // Shows: the recover call makes a policy that installs the account's ID, as it does not know
     // which account the controller serves. The spend knows, and the signing library refuses to sign
     // a policy that comes back naming the account of the spend: an account is no controller, so a
     // path that names it never opens. Signed by hand past the library, every input passes
@@ -581,22 +585,6 @@ fn a_repair_that_names_an_account_of_the_spend_is_refused() {
     assert_refused!(plan.message(), DevkitError::PolicyNamesAccount(0));
     let (tx, entries) = scene.rescue.signed_unrun(&plan);
     tx.assert_accepted(&entries);
-}
-
-#[test]
-fn a_way_that_goes_round_in_a_circle_is_refused() {
-    // Shows: the signing library holds each policy to the controller that stands after it. Two
-    // policies that say they ask for each other lead no account to the signing controller: the
-    // second does not ask for it, and the library says so. No recovery policy hands out such
-    // policies; a caller who writes them does.
-    let scene = pair(0x1b);
-    let twin = open_policy(0xbb, scene.spending.id(), Recovery::Controller(scene.rescue.id()));
-    let path = vec![
-        Policy { asks_for: Some(twin.id), ..agreeing(&scene.controller) },
-        Policy { asks_for: Some(scene.controller.id), ..agreeing(&twin) },
-    ];
-    let circle = scene.paying(&scene.spending, path);
-    assert_refused!(circle.message(), DevkitError::PolicyAsksElsewhere(1));
 }
 
 // ---------------------------------------------------------------------------
@@ -627,7 +615,7 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     let account = fund_account(0x50, controller.id);
     let coin = deposit(account.id, 0x50, 10 * KAS);
     let next = journal.next(&sigscheme.state).unwrap();
-    let plan = |path: Vec<Policy>| {
+    let plan = |path: Vec<PolicyCall>| {
         Plan::new(Spend::new(&account, &sigscheme, next).path(path).coins(vec![coin.clone()]))
             .outputs(vec![pay(10 * KAS - FEE)])
     };
@@ -663,16 +651,6 @@ fn the_journal_runs_the_whole_path_before_it_binds_a_key() {
     )]);
     assert_refused!(journal.authorize(&taking), Devkit(DevkitError::PolicyAsksElsewhere(0)));
     assert!(free(&mut journal));
-
-    // What only a script can see, the scripts refuse before the key is bound: the same policies,
-    // handed over without saying what they ask for. The library has no objection; the policies
-    // refuse, and the key stays free.
-    for spend in [&not_its_own, &taking] {
-        let silent = spend.clone().path(vec![Policy { asks_for: None, ..spend.path[0].clone() }]);
-        silent.check().unwrap();
-        assert!(journal.authorize(&silent).is_err());
-        assert!(free(&mut journal));
-    }
 
     // The honest payment binds the key and comes back executed.
     let honest = plan(vec![agreeing(&controller)]);

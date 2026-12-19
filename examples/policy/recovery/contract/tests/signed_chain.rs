@@ -23,7 +23,7 @@
 mod keys;
 
 use kaa_core_account::Account;
-use kaa_devkit::{Coin, Controller, Error as DevkitError, Live, Policy};
+use kaa_devkit::{Coin, Controller, Error as DevkitError, Live, PolicyCall};
 use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_examples_sigscheme_ots_contract::Ots;
@@ -57,7 +57,7 @@ fn chained(tag: u8) -> Chained {
 impl Chained {
     /// A transaction that `keys` sign with `path` between the account and them. The coin comes back
     /// at the account's address, less the fee.
-    fn keeping(&self, keys: &Keys, path: Vec<Policy>) -> Plan {
+    fn keeping(&self, keys: &Keys, path: Vec<PolicyCall>) -> Plan {
         keys.plan(
             &self.account,
             path,
@@ -67,22 +67,22 @@ impl Chained {
     }
 
     /// The same with the coin paid out.
-    fn paying(&self, keys: &Keys, path: Vec<Policy>) -> Plan {
+    fn paying(&self, keys: &Keys, path: Vec<PolicyCall>) -> Plan {
         keys.plan(&self.account, path, vec![self.coin.clone()], vec![pay(10 * KAS - FEE)])
     }
 
     /// The path to the key chain of level `level`, counted from 1: every level above it on its
     /// recovery path as it is, and that level on its spend path.
-    fn way_to(&self, level: usize) -> Vec<Policy> {
+    fn way_to(&self, level: usize) -> Vec<PolicyCall> {
         let levels = [&self.first, &self.second, &self.third];
-        let mut path: Vec<Policy> =
+        let mut path: Vec<PolicyCall> =
             levels[..level - 1].iter().map(|above| passing(&above.controller)).collect();
         path.push(agreeing(&levels[level - 1].controller));
         path
     }
 
     /// The path to the last key chain: every level on its recovery path as it is.
-    fn way_to_the_last(&self) -> Vec<Policy> {
+    fn way_to_the_last(&self) -> Vec<PolicyCall> {
         [&self.first, &self.second, &self.third]
             .iter()
             .map(|level| passing(&level.controller))
@@ -103,14 +103,13 @@ fn the_key_chain_of_a_lower_level_pays_through_the_levels_above_it() {
         (payment.account_index(), payment.policy_indexes(), payment.sigscheme_index()),
         (0, vec![1, 2], 3)
     );
-    assert!(payment.path.iter().all(|policy| !policy.changed));
+    assert!(payment.path.iter().all(|policy| !policy.changed()));
     let (tx, entries) = scene.second.keys.signed(&payment);
     assert_eq!(entries.len(), 5);
     tx.assert_accepted(&entries);
     for (policy, at) in payment.path.iter().zip(payment.policy_indexes()) {
         let successor = policy.successor(&tx).unwrap();
-        assert_eq!(successor.utxo.script_public_key, policy.next_script_public_key);
-        assert_eq!(policy.next_script_public_key, entries[at].script_public_key);
+        assert_eq!(successor.utxo.script_public_key, entries[at].script_public_key);
     }
 
     // The third level's chain, one level further down.
@@ -305,7 +304,7 @@ fn what_the_key_chain_of_each_level_does_in_one_transaction() {
     let (tx, entries) = last.signed(&scene.paying(last, scene.way_to_the_last()));
     tx.assert_accepted(&entries);
     // And it takes every level and the account in one transaction.
-    let all: Vec<Policy> = levels.iter().map(|level| taken(level)).collect();
+    let all: Vec<PolicyCall> = levels.iter().map(|level| taken(level)).collect();
     let plan = moving(scene.paying(last, all));
     let (tx, entries) = last.signed(&plan);
     tx.assert_accepted(&entries);

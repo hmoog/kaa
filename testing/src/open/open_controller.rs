@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, EntryCall, args, state};
 use kaa_core_account::CallerRef;
-use kaa_devkit::{ArtifactExt, Controller, Live, Result, SigScheme, Spend, Word};
+use kaa_devkit::{ArtifactExt, Controller, Live, Policy, Result, SigScheme, Spend, Word};
+use kaspa_consensus_core::Hash;
 
+use super::OpenCall;
 use crate::fund;
 
 /// What an open controller holds, of the script in `contracts/open.ag`: a word that tells one open
@@ -78,4 +80,33 @@ impl SigScheme for OpenController {
     type Signature = ();
 
     const ENTRY: &'static str = "spend";
+}
+
+/// The open controller's script asks nobody: taken as a policy, it is whatever the call says.
+impl Policy for OpenController {
+    fn entry(_call: &OpenCall) -> &'static str {
+        <Self as SigScheme>::ENTRY
+    }
+
+    fn arguments(&self, _call: &OpenCall) -> Result<Vec<ArtifactValue>> {
+        Ok(vec![])
+    }
+
+    fn next_state(&self, call: &OpenCall) -> Self {
+        call.next
+    }
+
+    fn asks(&self, call: &OpenCall) -> Result<Hash> {
+        Ok(call.asks)
+    }
+
+    fn answers_change(call: &OpenCall) -> bool {
+        call.answers_change
+    }
+
+    fn names(&self) -> Vec<Hash> {
+        vec![]
+    }
+
+    type Call = OpenCall;
 }

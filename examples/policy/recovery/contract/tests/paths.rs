@@ -25,7 +25,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Close},
 };
 use kaa_devkit::{AccountExt, Coin, Controller, Live};
-use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryPolicy, RecoveryPolicyExt};
+use kaa_examples_policy_recovery_contract::{Error, Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_policy_recovery_testing::*;
 use kaa_testing::open::{OpenController, controller_after, controller_output};
 use kaspa_consensus_core::{Hash, tx::TransactionOutput};
@@ -334,7 +334,7 @@ fn a_recovery_that_installs_zero_closes_that_path_like_any_dead_name() {
                 spend: if spend_slot { dead } else { names.spend },
                 recovery: if recovery_slot { dead_recovery } else { names.recovery },
             };
-            let made = scene.controller.on_recovery_path(&next).map(|_| ());
+            let made = scene.controller.call(RecoveryCall::Recover(next)).map(|_| ());
             match (dead == Hash::default(), spend_slot, recovery_slot) {
                 (true, true, _) => assert_eq!(own_refusal(made), Error::ZeroSpend),
                 (false, true, true) => assert_eq!(own_refusal(made), Error::OneController),
@@ -822,8 +822,8 @@ fn a_policy_that_names_no_recovery_controller_yet_recovers_beside_its_spend_cont
         spend: scene.spender.id,
         recovery: Recovery::Controller(scene.recoverer.id),
     };
-    let policy = scene.controller.on_recovery_path(&next).unwrap();
-    assert_eq!(policy.asks_for, Some(scene.spender.id));
+    let policy = scene.controller.call(RecoveryCall::Recover(next)).unwrap();
+    assert_eq!(policy.asks(), scene.spender.id);
     for beside in [None, Some(&scene.unnamed), Some(&scene.recoverer)] {
         let (tx, entries) = scene.recovery(&next, beside).build();
         tx.assert_refused_by(&entries, &[AT_CONTROLLER]);
@@ -859,7 +859,7 @@ fn a_policy_that_names_no_recovery_controller_ever_cannot_take_its_recovery_path
     let scene = Scene { account, controller, spender, recoverer: unnamed.clone(), unnamed, coin };
 
     let next = scene.renamed(scene.unnamed.id);
-    let repair = scene.controller.on_recovery_path(&next);
+    let repair = scene.controller.call(RecoveryCall::Recover(next));
     assert_eq!(own_refusal(repair), Error::NeverOpens);
     for beside in [None, Some(&scene.spender), Some(&scene.unnamed)] {
         let (tx, entries) = scene.recovery(&next, beside).build();
@@ -900,8 +900,8 @@ fn a_recovery_that_installs_the_controllers_own_id_closes_the_spend_path_or_open
     // into a slot. A path asks the input of the covenant it names, and the controller is itself
     // such an input: it would have to receive a reference to itself. Only what opens the recovery
     // path can install such a name: it is a mistake of whoever writes the names of a recovery, not
-    // a way in for a stranger. The library's `on_recovery_path` refuses to make such a policy. The
-    // script does not, and a witness built without that function installs the name.
+    // a way in for a stranger. The library's recover call refuses to make such a policy. The script
+    // does not, and a witness built without that function installs the name.
 
     // The controller's own ID in the spend slot. Beside the account the controller's witness starts
     // with the reference to the account, which names the account's input, and a reference to itself
@@ -910,7 +910,7 @@ fn a_recovery_that_installs_the_controllers_own_id_closes_the_spend_path_or_open
     // does.
     let scene = scene();
     let own = scene.renamed(scene.controller.id);
-    let repair = scene.controller.on_recovery_path(&own);
+    let repair = scene.controller.call(RecoveryCall::Recover(own));
     assert_eq!(own_refusal(repair), Error::NamesItself);
     let (tx, entries) = scene.recovery(&own, Some(&scene.recoverer)).build();
     tx.assert_accepted(&entries);
@@ -937,7 +937,7 @@ fn a_recovery_that_installs_the_controllers_own_id_closes_the_spend_path_or_open
         recovery: Recovery::Controller(scene.controller.id),
         ..scene.controller.state
     };
-    let repair = scene.controller.on_recovery_path(&own);
+    let repair = scene.controller.call(RecoveryCall::Recover(own));
     assert_eq!(own_refusal(repair), Error::NamesItself);
     let (tx, entries) = scene.recovery(&own, Some(&scene.recoverer)).build();
     tx.assert_accepted(&entries);
@@ -963,15 +963,15 @@ fn a_recovery_that_installs_the_accounts_id_closes_the_spend_path() {
     // reference. So a spend path that names the account's own ID never opens, and nobody pays until
     // the recovery controller installs another name.
     //
-    // `on_recovery_path` refuses the controller's own ID and cannot refuse this one: it does not
-    // know which account the controller serves. A `Spend` knows the account it spends, and refuses
-    // a policy that comes back naming it (`a_repair_that_names_an_account_of_the_spend_is_refused`
-    // in signed_paths.rs). The script does not look at what a name leads to.
+    // The recover call refuses the controller's own ID and cannot refuse this one: it does not know
+    // which account the controller serves. A `Spend` knows the account it spends, and refuses a
+    // policy that comes back naming it (`a_repair_that_names_an_account_of_the_spend_is_refused` in
+    // signed_paths.rs). The script does not look at what a name leads to.
     let scene = scene();
     let named = scene.renamed(scene.account.id);
-    let own = scene.controller.on_recovery_path(&scene.renamed(scene.controller.id));
+    let own = scene.controller.call(RecoveryCall::Recover(scene.renamed(scene.controller.id)));
     assert_eq!(own_refusal(own), Error::NamesItself);
-    scene.controller.on_recovery_path(&named).unwrap();
+    scene.controller.call(RecoveryCall::Recover(named)).unwrap();
     let (tx, entries) = scene.recovery(&named, Some(&scene.recoverer)).build();
     tx.assert_accepted(&entries);
     let renewed = scene.controller.successor(&named, &tx).unwrap();
@@ -1025,12 +1025,12 @@ fn one_output_in_both_slots_opens_both_paths() {
     assert_eq!(own_refusal(refused), Error::OneController);
     let (opening, _) = open_policy_unchecked(0x32, both);
     assert_eq!(own_refusal(both.verify_genesis(&opening)), Error::OneController);
-    let repair = scene.controller.on_recovery_path(&both);
+    let repair = scene.controller.call(RecoveryCall::Recover(both));
     assert_eq!(own_refusal(repair), Error::OneController);
     let not_yet = RecoveryPolicy { spend: scene.unnamed.id, recovery: Recovery::NotYet };
     assert_eq!(not_yet.script_public_key().unwrap(), both.script_public_key().unwrap());
     not_yet.verify_genesis(&opening).unwrap();
-    scene.controller.on_recovery_path(&not_yet).unwrap();
+    scene.controller.call(RecoveryCall::Recover(not_yet)).unwrap();
 
     let (tx, entries) = scene.recovery(&both, Some(&scene.recoverer)).build();
     tx.assert_accepted(&entries);

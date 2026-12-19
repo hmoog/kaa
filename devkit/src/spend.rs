@@ -34,7 +34,7 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 
 use crate::{
-    AccountExt, AddressExt, Coin, Error, Live, P2sh, Policy, Result, SigScheme, TransactionExt,
+    AccountExt, AddressExt, Coin, Error, Live, P2sh, PolicyCall, Result, SigScheme, TransactionExt,
     TxContextExt, Word, kcc20::Transfer,
 };
 
@@ -50,7 +50,7 @@ pub struct Spend<S: SigScheme> {
     /// The controllers between the account and the one that signs, in order. The account names the
     /// first, each is meant to name the next, and the last to name `sigscheme`. Empty when the
     /// account names `sigscheme` itself.
-    pub path: Vec<Policy>,
+    pub path: Vec<PolicyCall>,
     /// The controller that signs.
     pub sigscheme: Live<S>,
     /// What the signing controller holds afterwards.
@@ -87,7 +87,7 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// The policies between the account and the sigscheme.
-    pub fn path(mut self, path: Vec<Policy>) -> Self {
+    pub fn path(mut self, path: Vec<PolicyCall>) -> Self {
         self.path = path;
         self
     }
@@ -209,31 +209,28 @@ impl<S: SigScheme> Spend<S> {
 
     /// Check the spend itself: the account and the signing controller are the live outputs they
     /// claim to be, the account names the first controller of the path, or the signing controller
-    /// when there is no path, every policy carries its covenant ID, no controller stands twice,
-    /// every policy that is asked about a change answers one, no policy is an account, every policy
-    /// asks for the controller that stands after it on the path, neither the account nor a policy
-    /// that is changed names the account, every coin is at the account's address, the token's own
-    /// rules will accept each transfer, the spend's inputs hold its outputs and its fee, a spend
-    /// that closes the account keeps neither change nor a token output for it, the signing
-    /// controller's library accepts what it holds afterwards ([`crate::Controller::check`]), and
-    /// the sigscheme has no objection of its own ([`SigScheme::check_spend`]). What a policy names,
-    /// asks and answers is taken as its [`Policy`] says it.
+    /// when there is no path, no controller stands twice, every policy that is asked about a change
+    /// answers one, no policy is an account, every policy asks for the controller that stands after
+    /// it on the path, neither the account nor a policy that is changed names the account, every
+    /// coin is at the account's address, the token's own rules will accept each transfer, the
+    /// spend's inputs hold its outputs and its fee, a spend that closes the account keeps neither
+    /// change nor a token output for it, the signing controller's library accepts what it holds
+    /// afterwards ([`crate::Controller::check`]), and the sigscheme has no objection of its own
+    /// ([`SigScheme::check_spend`]). What a policy names, asks and answers is taken as its crate
+    /// says it ([`crate::Policy`]).
     pub fn check(&self) -> Result<()> {
         self.account.check()?;
         let mut changed = self.changes_account()?;
         self.sigscheme.check()?;
         let mut seen = vec![self.account.id, self.sigscheme.id];
         for (at, policy) in self.path.iter().enumerate() {
-            if policy.id == Hash::default() || policy.coin.utxo.covenant_id != Some(policy.id) {
-                return Err(Error::WrongCovenant(policy.id));
-            }
             if seen.contains(&policy.id) {
                 return Err(Error::ControllerTwice(policy.id));
             }
             if changed && !policy.answers_change {
                 return Err(Error::PolicyAnswersNoChange(at));
             }
-            changed |= policy.changed;
+            changed |= policy.changed();
             seen.push(policy.id);
         }
         let named = self.path.first().map_or(self.sigscheme.id, |policy| policy.id);
@@ -302,7 +299,7 @@ impl<S: SigScheme> Spend<S> {
         context = context.account(&self.account, self.account_operation)?;
         for policy in &self.path {
             let caller_ref = Self::caller_ref(context.inputs.len() - 1, changed)?;
-            changed |= policy.changed;
+            changed |= policy.changed();
             let successor = policy.successor_output(context.inputs.len())?;
             context = context
                 .input(
@@ -370,7 +367,7 @@ impl<S: SigScheme> Spend<S> {
         let (index, actor) = laid_in.ok_or(Error::NotSpent(outpoint))?;
         // The sigscheme's caller is the input before it: the account, or the last policy.
         let caller = index.checked_sub(1).ok_or(Error::CallerRefRange)?;
-        let changed = self.changes_account()? || self.path.iter().any(|policy| policy.changed);
+        let changed = self.changes_account()? || self.path.iter().any(PolicyCall::changed);
         let mut arguments = args![Self::caller_ref(caller, changed)?.number()];
         arguments.extend(S::arguments(self, signature)?);
         actor.entry.args = EntryArgs::Static(arguments);
@@ -412,24 +409,24 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// The path runs as the account's way to the signing controller does: each policy asks for the
-    /// controller that stands after it ([`Policy::asks_for`]), and the last one for the signing
-    /// controller. Only the last policy may leave what it asks for unsaid.
+    /// controller that stands after it ([`PolicyCall::asks`]), and the last one for the signing
+    /// controller.
     fn check_way(&self) -> Result<()> {
         for (at, policy) in self.path.iter().enumerate() {
             let follows = self.path.get(at + 1).map_or(self.sigscheme.id, |next| next.id);
-            if policy.asks_for.map_or(at + 1 < self.path.len(), |asked| asked != follows) {
+            if policy.asks != follows {
                 return Err(Error::PolicyAsksElsewhere(at));
             }
         }
         Ok(())
     }
 
-    /// No policy that is changed names the account ([`Policy::names`]). An account is no
+    /// No policy that is changed names the account ([`PolicyCall::names`]). An account is no
     /// controller: its witness starts with no caller reference, so the entry that names it never
     /// opens.
     fn check_names(&self) -> Result<()> {
         for (at, policy) in self.path.iter().enumerate() {
-            if policy.changed && policy.names.contains(&self.account.id) {
+            if policy.changed() && policy.names.contains(&self.account.id) {
                 return Err(Error::PolicyNamesAccount(at));
             }
         }
@@ -461,7 +458,7 @@ impl<S: SigScheme> Spend<S> {
     ///   accepts;
     /// - the controller the account names is among the inputs, and the account comes back as one
     ///   output bound to it ([`Live::check_continued`]), or closes ([`Live::check_closed`]), and
-    ///   each policy comes back as one output bound to it ([`Policy::check_laid_in`]);
+    ///   each policy comes back as one output bound to it ([`PolicyCall::check_laid_in`]);
     /// - no other input belongs to a covenant or is a coin at the account's address: the signature
     ///   covers the whole transaction, and either would move under it;
     /// - the outputs that continue a lineage of the spend are the successors and token outputs the

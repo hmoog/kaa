@@ -5,7 +5,7 @@ use std::ops::{Deref, DerefMut};
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, AccountOperation};
 use kaa_devkit::{
-    Coin, Live, Policy, Result, SigScheme, Spend, TransactionExt, TxContextExt, Word,
+    Coin, Live, PolicyCall, Result, SigScheme, Spend, TransactionExt, TxContextExt, Word,
     kcc20::Transfer,
 };
 use kaspa_consensus_core::{
@@ -67,7 +67,7 @@ impl<S: SigScheme> Plan<S> {
     }
 
     /// The plan with another path.
-    pub fn path(mut self, path: Vec<Policy>) -> Self {
+    pub fn path(mut self, path: Vec<PolicyCall>) -> Self {
         self.spend.path = path;
         self
     }
@@ -116,7 +116,7 @@ impl<S: SigScheme> Plan<S> {
 
     /// Where each policy of the path stands, in the order of the path.
     pub fn policy_indexes(&self) -> Vec<usize> {
-        self.spend.path.iter().map(|policy| self.index_of(&policy.coin.outpoint)).collect()
+        self.spend.path.iter().map(|policy| self.index_of(&policy.coin().outpoint)).collect()
     }
 
     /// Where the signing controller stands: behind the account and every policy.

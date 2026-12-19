@@ -7,7 +7,7 @@
 //! Together they give every controller the same operations: its script public key, its opening, the
 //! check of an opening, its signature script, and the check and the successor of a live output
 //! ([`crate::Live`]). What a controller does beyond that stays in its crate: a sigscheme implements
-//! [`crate::SigScheme`], and a policy's crate fills a [`crate::Policy`].
+//! [`crate::SigScheme`], and a policy's crate implements [`crate::Policy`].
 
 use std::{collections::BTreeMap, fmt::Debug};
 

@@ -2,9 +2,9 @@
 //!
 //! kaa-examples-policy-recovery-contract is a dev-dependency here. Its controller is a policy: it
 //! holds no key, names a spend controller and a recovery controller, and is spent only beside one
-//! of them. Its library hands it out as a `Policy`, on its spend path or on its recovery path, and
-//! this library lays the policy between the account and the SLH-DSA sigscheme that signs. Neither
-//! library knows the other.
+//! of them. Its library hands it out as a `PolicyCall`, on its spend path or on its recovery path,
+//! and this library lays the policy between the account and the SLH-DSA sigscheme that signs.
+//! Neither library knows the other.
 //!
 //! The layout is the one this library builds: the account at input 0, the recovery policy at input
 //! 1, the SLH-DSA sigscheme that signs at input 2, the coin at input 3. The witness of each
@@ -17,7 +17,7 @@
 
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
 use kaa_devkit::{Coin, Live, Spend};
-use kaa_examples_policy_recovery_contract::{Recovery, RecoveryPolicy, RecoveryPolicyExt};
+use kaa_examples_policy_recovery_contract::{Recovery, RecoveryCall, RecoveryPolicy};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 use kaa_examples_sigscheme_slh_dsa_testing::*;
 
@@ -48,8 +48,8 @@ fn a_payment_passes_with_the_controller_as_the_spend_controller() {
     // nothing of the signature, and the SLH-DSA sigscheme's witness starts with the reference to
     // the recovery policy. The account and the sigscheme come back as they were.
     let scene = behind(0x71);
-    let policy = scene.controller.on_spend_path().unwrap();
-    assert!(!policy.changed && !policy.answers_change);
+    let policy = scene.controller.call(RecoveryCall::Spend).unwrap();
+    assert!(!policy.changed() && !policy.answers_change());
     let plan = Plan::new(Spend::new(&scene.account, &scene.spender, scene.spender.state))
         .path(vec![policy])
         .coins(vec![scene.coin.clone()])
@@ -85,8 +85,8 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let scene = behind(0x73);
     let fresh = open_controller(0x75, public(0x75));
     let next = RecoveryPolicy { spend: fresh.id, recovery: Recovery::Controller(scene.rescuer.id) };
-    let policy = scene.controller.on_recovery_path(&next).unwrap();
-    assert!(policy.changed && policy.answers_change);
+    let policy = scene.controller.call(RecoveryCall::Recover(next)).unwrap();
+    assert!(policy.changed() && policy.answers_change());
     let back = change_at(scene.account.id, DEPOSIT - FEE);
     let repair = Plan::new(Spend::new(&scene.account, &scene.rescuer, scene.rescuer.state))
         .path(vec![policy])
@@ -108,7 +108,7 @@ fn a_repair_passes_with_the_controller_as_the_recovery_controller() {
     let change = Coin::from_output(&tx, repair.first_free() as u32).unwrap();
     let payment = repair
         .account(account)
-        .path(vec![controller.on_spend_path().unwrap()])
+        .path(vec![controller.call(RecoveryCall::Spend).unwrap()])
         .sigscheme(fresh.clone())
         .next_state(fresh.state)
         .coins(vec![change.clone()])
