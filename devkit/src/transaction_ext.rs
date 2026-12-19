@@ -23,7 +23,7 @@ use kaspa_txscript::{
 };
 use kaspa_txscript_errors::TxScriptError;
 
-use crate::wallet::{Coin, Error, Result, Word};
+use crate::{Coin, Error, Result, Word};
 
 /// What a wallet asks of a Kaspa [`Transaction`]. `entries` are always the UTXO entries the
 /// transaction spends, one per input, in input order.

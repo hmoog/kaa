@@ -21,9 +21,8 @@ use std::sync::Arc;
 use argent_runtime::{BuilderError, InputSigScript};
 use kaa_core_account::{Account, Address};
 use kaa_devkit::{
-    Error as DevkitError,
+    AddressExt, Coin, Error as DevkitError, Live, P2sh,
     kcc20::{self, Token, TokenCoin, TokenOutput, TokenState, Transfer},
-    wallet::{AddressExt, Coin, Live, P2sh},
 };
 use kaa_examples_sigscheme_ots_contract::Ots;
 use kaa_examples_sigscheme_ots_testing::*;

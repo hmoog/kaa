@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use ::slh_dsa::{Sha2_128s, SigningKey, signature::Signer};
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit::{Controller, Error, Result, SigScheme, Spend, wallet::Word};
+use kaa_devkit::{Controller, Error, Result, SigScheme, Spend, Word};
 
 /// What an SLH-DSA sigscheme holds: the key that signs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

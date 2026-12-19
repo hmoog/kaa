@@ -18,7 +18,7 @@
 
 use std::ops::Range;
 
-use kaa_devkit::wallet::Word;
+use kaa_devkit::Word;
 
 /// A one-time signature. It is valid only if the digits of its challenge sum to
 /// [`Signature::TARGET_SUM`].

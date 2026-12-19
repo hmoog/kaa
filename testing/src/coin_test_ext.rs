@@ -1,6 +1,6 @@
 //! The ordinary coins of the tests.
 
-use kaa_devkit::wallet::Coin;
+use kaa_devkit::Coin;
 use kaspa_consensus_core::{
     Hash,
     tx::{CovenantBinding, ScriptPublicKey, TransactionOutpoint, TransactionOutput, UtxoEntry},

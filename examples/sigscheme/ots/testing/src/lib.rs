@@ -7,9 +7,8 @@
 use argent_runtime::{ArgValue, Artifact, ArtifactValue, args};
 use kaa_core_account::{Account, AccountOperation, CallerRef};
 use kaa_devkit::{
-    ArtifactExt, Controller, Result, Spend,
+    ArtifactExt, Coin, Controller, Live, P2sh, Result, Spend, TransactionExt, Word,
     kcc20::{Token, TokenOutput, TokenState, Transfer},
-    wallet::{Coin, Live, P2sh, TransactionExt, Word},
 };
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_wallet::SigningKey;

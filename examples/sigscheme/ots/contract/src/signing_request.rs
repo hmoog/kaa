@@ -1,6 +1,6 @@
 //! What a spend asks a key of a one-time-signature sigscheme to sign.
 
-use kaa_devkit::wallet::Word;
+use kaa_devkit::Word;
 
 /// What a spend asks to be signed, and by which key. The signature covers
 /// [`SigningRequest::sighash`] alone. The two public keys say which key signs it and what the
@@ -12,6 +12,6 @@ pub struct SigningRequest {
     /// The public key the sigscheme's successor will hold.
     pub next_public_key: Word,
     /// The engine's signing hash of the sigscheme's input, hash type "all"
-    /// ([`kaa_devkit::wallet::TransactionExt::signing_hash`]): the 32 bytes the key signs.
+    /// ([`kaa_devkit::TransactionExt::signing_hash`]): the 32 bytes the key signs.
     pub sighash: Word,
 }

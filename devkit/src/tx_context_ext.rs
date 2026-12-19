@@ -7,10 +7,7 @@ use kaspa_consensus_core::{
     tx::{Transaction, UtxoEntry},
 };
 
-use crate::{
-    Error, Result, SigScheme, Spend, builder,
-    wallet::{AddressExt, Coin, Live, TransactionExt},
-};
+use crate::{AddressExt, Coin, Error, Live, Result, SigScheme, Spend, TransactionExt, builder};
 
 /// What the devkit adds to a [`TxContext`]: the spend of an account and its signature, the account
 /// itself, coins at its address, and the transaction it describes.

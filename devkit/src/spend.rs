@@ -31,9 +31,8 @@ use kaspa_consensus_core::{
 use kaspa_txscript::{covenants::CovenantsContext, is_unspendable};
 
 use crate::{
-    Error, LiveExt, Result, SigScheme, TxContextExt,
-    kcc20::Transfer,
-    wallet::{AccountExt, AddressExt, Coin, Live, P2sh, Policy, TransactionExt, Word},
+    AccountExt, AddressExt, Coin, Error, Live, P2sh, Policy, Result, SigScheme, TransactionExt,
+    TxContextExt, Word, kcc20::Transfer,
 };
 
 /// What one signature authorizes: the account and what happens to it, the controllers between it
@@ -194,7 +193,7 @@ impl<S: SigScheme> Spend<S> {
     /// What the account holds after this spend, or `None` if the spend closes it
     /// ([`Live::next_account`]).
     pub fn next_account(&self) -> Result<Option<Account>> {
-        Ok(self.account.next_account(self.account_operation)?)
+        self.account.next_account(self.account_operation)
     }
 
     /// The account and the signing controller after this spend confirms in `tx`, each found by its
@@ -223,7 +222,7 @@ impl<S: SigScheme> Spend<S> {
         let mut seen = vec![self.account.id, self.sigscheme.id];
         for (at, policy) in self.path.iter().enumerate() {
             if policy.id == Hash::default() || policy.coin.utxo.covenant_id != Some(policy.id) {
-                return Err(crate::wallet::Error::WrongCovenant(policy.id).into());
+                return Err(Error::WrongCovenant(policy.id));
             }
             if seen.contains(&policy.id) {
                 return Err(Error::ControllerTwice(policy.id));
@@ -352,7 +351,7 @@ impl<S: SigScheme> Spend<S> {
                 }
                 _ => None,
             });
-        let (index, actor) = laid_in.ok_or(crate::wallet::Error::NotSpent(outpoint))?;
+        let (index, actor) = laid_in.ok_or(Error::NotSpent(outpoint))?;
         // The sigscheme's caller is the input before it: the account, or the last policy.
         let caller = index.checked_sub(1).ok_or(Error::CallerRefRange)?;
         let changed = self.changes_account()? || self.path.iter().any(|policy| policy.changed);
@@ -461,7 +460,7 @@ impl<S: SigScheme> Spend<S> {
             tx.input_index(&coin.outpoint)?;
         }
         CovenantsContext::from_tx(&PopulatedTransaction::new(tx, entries.to_vec()))
-            .map_err(|error| crate::wallet::Error::Engine(error.into()))?;
+            .map_err(|error| Error::Engine(error.into()))?;
         if self.account_operation == AccountOperation::Close {
             let index = tx.input_index(&self.account.coin.outpoint)?;
             self.account.check_closed(tx, entries, index)?;
@@ -560,6 +559,6 @@ impl<S: SigScheme> Spend<S> {
     fn checked(&self, tx: &Transaction, entries: &[UtxoEntry]) -> Result<Word> {
         self.check_transaction(tx, entries)?;
         tx.fee(entries)?;
-        Ok(tx.signing_hash(entries, tx.input_index(&self.sigscheme.coin.outpoint)?)?)
+        tx.signing_hash(entries, tx.input_index(&self.sigscheme.coin.outpoint)?)
     }
 }

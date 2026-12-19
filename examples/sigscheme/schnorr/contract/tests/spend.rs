@@ -7,10 +7,7 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{
-    Controller, LiveExt,
-    wallet::{AccountExt, AddressExt, Coin, Live},
-};
+use kaa_devkit::{AccountExt, AddressExt, Coin, Controller, Live};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 use kaa_examples_sigscheme_schnorr_testing::*;
 use kaspa_consensus_core::{
@@ -101,7 +98,7 @@ fn a_payment_may_keep_part_of_the_coin_at_the_address() {
     let plan = scene.payment();
     let (tx, _) = scene.signed(&plan);
     let (account, controller) = plan.successors(&tx).unwrap();
-    let change = kaa_devkit::wallet::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
+    let change = kaa_devkit::Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
     Address::try_new(account.id).unwrap().check_coins(std::slice::from_ref(&change)).unwrap();
     let next =
         plan.account(account).sigscheme(controller).coins(vec![change.clone()]).outputs(vec![

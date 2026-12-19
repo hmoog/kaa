@@ -1,6 +1,6 @@
 //! What a transaction costs: its size, its mass and its relay fee floor.
 
-use kaa_devkit::wallet::{Error, Result, TransactionExt};
+use kaa_devkit::{Error, Result, TransactionExt};
 use kaspa_consensus_core::{
     config::params::MAINNET_PARAMS,
     mass::{MassCalculator, NonContextualMasses, transaction_estimated_serialized_size},

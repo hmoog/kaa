@@ -60,7 +60,7 @@ the key and the signature.
 
 | Item | What it is |
 | --- | --- |
-| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` (`LiveExt`) reads it after a spend. `Schnorr::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
+| `Schnorr` | What the sigscheme holds: the key. `Schnorr::of_key` takes it from a `secp256k1::Keypair`. It is a `Controller` of kaa-devkit: `genesis` opens one and `verify_genesis` checks an opening and gives its output, a `Live<Schnorr>`, whose `successor` reads it after a spend. `Schnorr::app` is the compiled script the crate ships, the app its transactions are built with. It is a `SigScheme` too: its key is a `secp256k1::Keypair`, and `Schnorr::sign` its signature. |
 
 A wallet follows this flow:
 

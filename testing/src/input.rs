@@ -2,7 +2,7 @@
 
 use argent_runtime::covenant_engine_flags;
 use kaa_core_account::{Account, AccountOperation, Address, CallerRef, RedeemScript};
-use kaa_devkit::wallet::{AddressExt, Coin, Live};
+use kaa_devkit::{AddressExt, Coin, Live};
 use kaspa_consensus_core::{
     Hash,
     constants::TX_VERSION_TOCCATA,

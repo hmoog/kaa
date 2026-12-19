@@ -2,8 +2,8 @@
 
 use argent_runtime::{EntryCall, InputSigScript, TxContext, args};
 use kaa_devkit::{
+    Coin,
     kcc20::{Token, TokenCoin, TokenOutput, Transfer},
-    wallet::Coin,
 };
 use kaspa_consensus_core::tx::{CovenantBinding, Transaction, TransactionOutput, UtxoEntry};
 

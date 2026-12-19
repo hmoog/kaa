@@ -17,7 +17,7 @@
 //! recovery slot may also name no recovery controller ([`Recovery`]): not yet, and then it holds
 //! the spend controller's ID, which opens both paths, or never, and then it holds zero, which opens
 //! nothing. [`RecoveryPolicyExt::on_spend_path`] and [`RecoveryPolicyExt::on_recovery_path`] hand
-//! it out as a [`kaa_devkit::wallet::Policy`] for a [`kaa_devkit::Spend`], which the library
+//! it out as a [`kaa_devkit::Policy`] for a [`kaa_devkit::Spend`], which the library
 //! of whatever signs builds. Names and a path the library refuses, it refuses with an [`Error`].
 //!
 //! Experimental research code. See `README.md`.

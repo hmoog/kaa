@@ -16,10 +16,7 @@
 
 use argent_runtime::{ArtifactValue, state};
 use kaa_core_account::{Account, AccountOperation::Keep, CallerRef};
-use kaa_devkit::{
-    ArtifactExt, Controller,
-    wallet::{Coin, Error as WalletError, Live, P2sh, Word},
-};
+use kaa_devkit::{ArtifactExt, Coin, Controller, Error as DevkitError, Live, P2sh, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_testing::*;
 use kaspa_consensus_core::tx::{
@@ -86,7 +83,7 @@ impl Signer {
 }
 
 /// An account that names a fresh controller of its own, and one coin of 10 KAS.
-fn opened(tag: u8) -> (Live<Account>, Signer, kaa_devkit::wallet::Coin) {
+fn opened(tag: u8) -> (Live<Account>, Signer, kaa_devkit::Coin) {
     let chain = Chain::new(tag, 2);
     let (account, controller) = open_account(tag, chain.head());
     let coin = deposit(account.id, tag, 10 * KAS);
@@ -105,7 +102,7 @@ fn kept(account: &Live<Account>, at: usize) -> (Input, TransactionOutput) {
 }
 
 /// The coin of `account`, paid out in full less the fee.
-fn paid(account: &Live<Account>, coin: &kaa_devkit::wallet::Coin) -> (Input, TransactionOutput) {
+fn paid(account: &Live<Account>, coin: &kaa_devkit::Coin) -> (Input, TransactionOutput) {
     (
         Input::address(account.id, coin.clone()),
         TransactionOutput::new(coin.utxo.amount - FEE, ScriptPublicKey::other()),
@@ -167,9 +164,9 @@ fn the_library_finds_each_account_at_its_own_input() {
     account.check_input(&tx, 1).unwrap();
     assert_eq!(Live::check_continued(&tx, &entries, &[&account]).unwrap(), [1]);
     for pointed in [0, 2, 3, 4] {
-        assert_eq!(
-            account.check_input(&tx, pointed).unwrap_err(),
-            WalletError::NotSpentAt { outpoint: account.coin.outpoint, input: pointed }
+        assert_refused!(
+            account.check_input(&tx, pointed),
+            == DevkitError::NotSpentAt { outpoint: account.coin.outpoint, input: pointed }
         );
     }
 
@@ -273,9 +270,9 @@ fn two_accounts_that_name_one_controller_never_act_in_one_transaction() {
                 "inputs in the order {order:?}, with the reference to account {answered}"
             );
             // The library refuses the two accounts before it looks at the order.
-            assert_eq!(
-                Live::check_continued(&tx, &entries, &[&first, &second]).unwrap_err(),
-                WalletError::SharedController(first.state.controller)
+            assert_refused!(
+                Live::check_continued(&tx, &entries, &[&first, &second]),
+                == DevkitError::SharedController(first.state.controller)
             );
             signed += 1;
         }

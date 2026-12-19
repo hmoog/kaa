@@ -15,10 +15,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Close, Keep},
     CallerRef,
 };
-use kaa_devkit::{
-    Controller, TxContextExt,
-    wallet::{Coin, Error, Live, Policy, TransactionExt},
-};
+use kaa_devkit::{Coin, Controller, Error, Live, Policy, TransactionExt, TxContextExt};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{
     Hash,
@@ -35,7 +32,7 @@ fn change() -> TransactionOutput {
 
 #[track_caller]
 fn refused(tx: &Transaction, entries: &[UtxoEntry], accounts: &[&Live<Account>], refusal: Error) {
-    assert_eq!(Live::check_continued(tx, entries, accounts).unwrap_err(), refusal);
+    assert_refused!(Live::check_continued(tx, entries, accounts), == refusal);
 }
 
 #[test]
@@ -189,8 +186,8 @@ fn the_library_enters_an_account_at_the_next_input_and_binds_its_successor_to_it
     assert_eq!((closing.inputs.len(), closing.outputs.len()), (2, 0));
     // A successor that names no controller is refused, and one that names the account itself.
     let refusal = |named: Hash| paid().account(&account, ChangeController(named));
-    assert_refused!(refusal(Hash::default()), kaa_devkit::Error::Wallet(Error::ZeroController));
-    assert_refused!(refusal(account.id), kaa_devkit::Error::Wallet(Error::NamesItself));
+    assert_refused!(refusal(Hash::default()), Error::ZeroController);
+    assert_refused!(refusal(account.id), Error::NamesItself);
 }
 
 #[test]
@@ -218,9 +215,9 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
     tx.assert_accepted(&entries);
 
     // The policy at another input than the library says.
-    assert_eq!(
-        policy.check_laid_in(&tx, 0).unwrap_err(),
-        Error::NotSpentAt { outpoint: policy.coin.outpoint, input: 0 }
+    assert_refused!(
+        policy.check_laid_in(&tx, 0),
+        == Error::NotSpentAt { outpoint: policy.coin.outpoint, input: 0 }
     );
 
     // Its successor at another output than its own index: the library finds it by its binding.
@@ -239,23 +236,23 @@ fn a_policy_is_laid_in_at_its_input_with_one_successor_and_its_caller_reference(
 
     // The policy's successor: none, bound to another input, or two.
     let (tx, _) = raw(&[coin(0xc5), Input::controller(&controller)], &[change()]);
-    assert_eq!(
-        policy.check_laid_in(&tx, 1).unwrap_err(),
-        Error::Successors { id: policy.id, input: 1, count: 0 }
+    assert_refused!(
+        policy.check_laid_in(&tx, 1),
+        == Error::Successors { id: policy.id, input: 1, count: 0 }
     );
     let (tx, _) =
         raw(&[coin(0xc6), Input::controller(&controller)], &[controller_output(&controller, 0)]);
-    assert_eq!(
-        policy.check_laid_in(&tx, 1).unwrap_err(),
-        Error::SuccessorUnbound { id: policy.id, output: 0, input: 1 }
+    assert_refused!(
+        policy.check_laid_in(&tx, 1),
+        == Error::SuccessorUnbound { id: policy.id, output: 0, input: 1 }
     );
     let (tx, _) = raw(
         &[coin(0xc7), Input::controller(&controller)],
         &[controller_output(&controller, 1), controller_output(&controller, 1)],
     );
-    assert_eq!(
-        policy.check_laid_in(&tx, 1).unwrap_err(),
-        Error::Successors { id: policy.id, input: 1, count: 2 }
+    assert_refused!(
+        policy.check_laid_in(&tx, 1),
+        == Error::Successors { id: policy.id, input: 1, count: 2 }
     );
 }
 
@@ -298,15 +295,15 @@ fn a_transaction_laid_out_by_hand_is_built_over_the_apps_of_its_actors() {
     assert!(!tx.inputs[1].signature_script.is_empty());
 
     // Over no app, nothing is built.
-    assert_refused!(context.assemble(&[]), kaa_devkit::Error::NoApp);
-    assert_refused!(context.unsigned(&[]), kaa_devkit::Error::NoApp);
+    assert_refused!(context.assemble(&[]), Error::NoApp);
+    assert_refused!(context.unsigned(&[]), Error::NoApp);
 
     // Another artifact under the same app's name is not the same app.
     let mut other = app.clone();
     other.id.push('0');
     assert_refused!(
         context.assemble(&[app, &other]),
-        kaa_devkit::Error::Builder(BuilderError::DuplicateAppAlias(_))
+        Error::Builder(BuilderError::DuplicateAppAlias(_))
     );
 }
 
@@ -314,14 +311,14 @@ fn a_transaction_laid_out_by_hand_is_built_over_the_apps_of_its_actors() {
 fn the_library_counts_no_fee_and_no_mass_for_a_transaction_a_node_would_not_take() {
     // An outpoint spent twice would count its coin twice.
     let (tx, entries) = raw(&[coin(1), coin(1)], &[change()]);
-    assert_eq!(tx.fee(&entries).unwrap_err(), Error::SpentTwice(tx.inputs[0].previous_outpoint));
+    assert_refused!(tx.fee(&entries), == Error::SpentTwice(tx.inputs[0].previous_outpoint));
 
     // The storage mass divides by the number of inputs and by every amount.
     let (mut empty, entries) = raw(&[], &[change()]);
-    assert_eq!(empty.commit_storage_mass(&entries).unwrap_err(), Error::NoStorageMass);
+    assert_refused!(empty.commit_storage_mass(&entries), == Error::NoStorageMass);
     let nothing = TransactionOutput::new(0, ScriptPublicKey::ordinary());
     let (mut paying_nothing, entries) = raw(&[coin(1)], &[nothing]);
-    assert_eq!(paying_nothing.commit_storage_mass(&entries).unwrap_err(), Error::NoStorageMass);
+    assert_refused!(paying_nothing.commit_storage_mass(&entries), == Error::NoStorageMass);
 
     // The relay floor counts the committed storage mass, which is the transaction's to set: the
     // largest one gives the largest floor.

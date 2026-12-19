@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use argent_runtime::{ArgValue, ArtifactValue, args, state};
-use kaa_devkit::{Controller, Result, SigScheme, Spend, wallet::Word};
+use kaa_devkit::{Controller, Result, SigScheme, Spend, Word};
 use kaspa_consensus_core::Hash;
 use secp256k1::{Keypair, Message, SECP256K1};
 

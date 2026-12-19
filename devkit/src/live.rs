@@ -6,7 +6,7 @@ use kaspa_consensus_core::{
     tx::{Transaction, TransactionOutput, UtxoEntry},
 };
 
-use crate::wallet::{AccountExt, Coin, Error, P2sh, Result, TransactionExt};
+use crate::{AccountExt, Coin, Controller, Error, P2sh, Result, TransactionExt};
 
 /// One live output of a covenant: its covenant ID, its coin and what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,5 +122,21 @@ impl Live<Account> {
             });
         }
         Ok(())
+    }
+}
+
+/// One live output of a controller.
+impl<C: Controller> Live<C> {
+    /// Whether this is the live output it claims to be: it carries its covenant ID and holds its
+    /// script with its state.
+    pub fn check(&self) -> Result<()> {
+        self.coin.check_live(self.id, &self.state.script_public_key()?)
+    }
+
+    /// The controller after the transaction `tx` that spent it and leaves it holding `next`: its
+    /// successor is the one output bound to its input under its covenant ID, wherever it stands.
+    pub fn successor(&self, next: &C, tx: &Transaction) -> Result<Self> {
+        let coin = self.coin.successor(tx, self.id)?;
+        Ok(Live { id: self.id, coin, state: next.clone() })
     }
 }

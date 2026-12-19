@@ -3,7 +3,7 @@
 use kaa_core_account::Account;
 use kaspa_consensus_core::{Hash, tx::Transaction};
 
-use crate::wallet::{Error, Live, P2sh, Result, TransactionExt};
+use crate::{Error, Live, P2sh, Result, TransactionExt};
 
 /// What a wallet asks of an [`Account`].
 pub trait AccountExt: Sized {

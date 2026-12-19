@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_devkit::{
+    Coin,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState},
-    wallet::Coin,
 };
 use kaspa_consensus_core::{
     Hash,

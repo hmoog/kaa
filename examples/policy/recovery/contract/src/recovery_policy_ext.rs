@@ -1,21 +1,18 @@
 //! What a live recovery policy hands to a spend.
 
-use kaa_devkit::{
-    Controller, LiveExt, Result,
-    wallet::{Live, Policy},
-};
+use kaa_devkit::{Controller, Live, Policy, Result};
 
 use crate::{Error, RecoveryPolicy};
 
 /// What a live recovery policy hands to a spend: itself as a [`Policy`], through either entry.
 pub trait RecoveryPolicyExt {
     /// This recovery policy through its spend entry, which answers no caller that is changed: it
-    /// asks its spend controller and comes back as it is. Refused if [`LiveExt::check`] refuses it.
+    /// asks its spend controller and comes back as it is. Refused if [`Live::check`] refuses it.
     fn on_spend_path(&self) -> Result<Policy>;
 
     /// This recovery policy through its recover entry, which answers any caller: it asks its
     /// recovery controller, or its spend controller while it names no recovery controller yet, and
-    /// comes back naming `next`. Refused if [`LiveExt::check`] refuses it, if [`Controller::check`]
+    /// comes back naming `next`. Refused if [`Live::check`] refuses it, if [`Controller::check`]
     /// refuses `next`, and for a policy whose recover entry never opens.
     fn on_recovery_path(&self, next: &RecoveryPolicy) -> Result<Policy>;
 }

@@ -1,16 +1,14 @@
 # kaa-devkit
 
-What a wallet and a controller's crate build transactions with, on the
-Argent runtime. The account itself, its script and its address, is
-[kaa-core-account](../core/account/README.md). This crate opens
-accounts and controllers and checks their openings, lays them into a
-transaction, checks that transaction before anything is signed, signs
-through a sigscheme, moves tokens, and runs the finished transaction in
-Rusty Kaspa's script engine before it hands it out. What a wallet holds
-of an account and checks, the account's live output, coins, the check of
-an opening, a policy and the run in the script engine, is its module
-[`wallet`](docs/wallet.md), which uses nothing of Argent; the rest of
-the crate builds on it.
+What a wallet and a controller's crate hold of a KAA account, check
+before anything is signed, and build transactions with. The account
+itself, its script and its address, is
+[kaa-core-account](../core/account/README.md). This crate holds an
+opened account and the checks of a transaction that spends it, coins,
+and the check of an opening. It opens accounts and controllers, lays
+them into a transaction, checks that transaction before anything is
+signed, signs through a sigscheme, moves tokens, and runs the finished
+transaction in Rusty Kaspa's script engine before it hands it out.
 
 Every part that builds a transaction is written in Argent's terms: a
 controller's state is handed over as Argent values, and transactions are
@@ -27,23 +25,30 @@ once it is spent.
 
 | Item | What it is |
 | --- | --- |
+| `P2sh` | The scripts of kaa-core-account, which runs without `std`, in Kaspa's own types: `script_public_key()` of an account or an address, and `p2sh_address(prefix)`, the address that pays to the script's hash: for an `Address` the one a wallet hands out, and for an `Account` the address of the account's own script, which receives nothing. Every `RedeemScript` of kaa-core-account has it. |
+| `Live` | One live output of a covenant: its covenant ID, its coin and what it holds (`state`). A `Live<Account>` is an account's live output, holding the `Account` of kaa-core-account: `check` checks it and refuses an account that names zero, `next_account(operation)` is what it holds after an `AccountOperation` of kaa-core-account, or nothing if that closes it, and also refuses the account's own ID as the controller it names, `check_continued` and `check_closed` check a transaction that spends or closes it, `successor_output` is the output of its successor, and `successor` finds it again in that transaction. A controller's live output is a `Live` of what that controller holds: `check` checks it, and `successor` gives it after a transaction that spent it. |
+| `AccountExt` | What a wallet asks of an `Account`: `try_new(controller)`, the account that names a controller, refused for zero, `check_names_a_controller`, the guard every account the devkit opens or names next passes, as an account that names zero is frozen, and `verify_genesis`, which checks the opening of an account that holds it and gives the account, a `Live<Account>` with its account ID. |
+| `AddressExt` | What a wallet asks of an `Address`: `try_new(account_id)`, the address of an account, refused for zero, and `check_coins`, which confirms that coins are unbound outputs at the address. |
+| `Coin` | An outpoint with its UTXO entry. `Coin::successor` finds a coin's successor in a transaction by its binding, and `successor_output` is the output that continues a coin's lineage under a script. |
+| `Policy` | A policy as its crate hands it to a sigscheme's: its output, the signature script that spends it without the caller reference it starts with, the script public key of its successor, whether it is changed and answers a change, and what it asks for and names. A policy checks no signature, so its signature script is complete before anything is signed, but for the reference to its caller, which `signature_script` puts first. `check_laid_in` checks where a transaction lays it in. |
+| `TransactionExt` | What a wallet asks of a Kaspa `Transaction`: `verify_singleton_genesis`, that it opens a lineage as one output of the expected script, which every check of an opening rests on; `input_index`, the input that spends an outpoint; its `signing_hash` and `fee`; `commit_storage_mass`; `execute`, every input in Rusty Kaspa's script engine under its committed budget; and `check_relay`, the fee against the default relay floor. |
+| `Word` | 32 bytes as a script holds them. |
 | `ArtifactExt` | What the devkit asks of a compiled app: `entry_signature_script`, the signature script that spends an output of any of its contracts, which `Controller::signature_script` returns for a controller's own app and a test uses to build what the runtime would refuse to. |
 | `Controller` | The trait every controller's crate implements for what its controller holds: its actor, its compiled app, how its state is written for the Argent runtime, and what its library refuses in a state (`check`). The compiled app is `ARTIFACT`, the artifact the Argent compiler writes for the controller's sources, which the crate ships: `app` gives it as an Argent `Artifact`, read once. Nothing is compiled when the library runs. A state then has its script public key (`script_public_key`), its opening and the check of one (`genesis`, `verify_genesis`), and the signature script that spends it through any entry, with the reference to its caller (`signature_script`) or without it, as a policy hands it out (`signature_script_after_caller_ref`). `account_genesis` opens an account that names a controller already open, and `script_genesis` funds one output under any script as the first of a lineage: neither belongs to an app, so the transaction is built with the controller's. |
-| `LiveExt` | What the devkit adds to a `Live` of the `wallet` module that holds a controller's state, one output of that controller: `check` checks a live output, and `successor` gives it after a transaction that spent it. |
 | `SigScheme` | What a sigscheme's crate adds: what its key signs, given the engine's signing hash (`message`), how it signs (`sign`), the arguments of its witness, and what it refuses beyond the spend's own checks. |
 | `Spend` | What one signature of a sigscheme authorizes: an account and what the spend does to it (`account_operation`, an `AccountOperation` of kaa-core-account), the policies between it and the sigscheme, the sigscheme, coins and token transfers, and what it pays: its `outputs`, and its `fee` if it takes its change, one output at the account's address with what its inputs hold beyond its outputs and the fee. `Spend::new` starts one that keeps the account. `entries` gives the UTXO entries it spends, in input order, and after a transaction `successors` gives the account and the sigscheme, and `change` the coin that came back. `message` gives what its key signs for the transaction a context describes, and `assemble` and `assemble_relayable` build that transaction over the apps the spend runs (`apps`), its sigscheme's and its tokens', and run every input. |
 | `TxContextExt` | What the devkit adds to an Argent `TxContext`, the description of a transaction: `spend` lays a `Spend` into it and leaves the witness of its sigscheme open, `signature` puts a signature into that witness, `account` appends an account as the next input and, unless its `AccountOperation` closes it, its successor as the next output, `coin` appends a coin at an account's address, and `entries` gives the UTXO entries it spends, in input order. `assemble` builds the transaction it describes over the apps given, those of its actors, runs every input and commits the storage mass, and `unsigned` gives that transaction as the engine's signing hash covers it. |
 | `kcc20::Transfer` | A KCC-20 transfer of the account's tokens inside a spend ([tokens](docs/tokens.md)). |
-| `Error`, `Result` | Why the devkit refuses, and the result of its fallible functions. What the `wallet` module refuses is `Error::Wallet`, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
+| `Error`, `Result` | Why the devkit refuses, one variant for each reason, with the outpoint, the index or the covenant ID it is about, and the result of its fallible functions. What the script engine refuses is `Error::Engine`, with the engine's own error, what the token code refuses `Error::Token` with a `kcc20::Error`, and what the Argent runtime refuses `Error::Builder`. A controller's crate has refusals of its own: `Error::controller` takes one, the devkit carries it as `Error::Controller`, and `Error::controller_ref` gives it back as the crate's own type. A state the signing controller's library refuses for after a spend is `Error::NextState`. |
 
 A wallet follows this flow:
 
 1. **Open.** The controller's crate opens the controller and verifies
    it (`Controller::genesis`, `Controller::verify_genesis`).
    `Controller::account_genesis` opens the account that names it, and
-   `AccountExt::verify_genesis` of the `wallet` module checks the opening
+   `AccountExt::verify_genesis` checks the opening
    and gives the account ID.
-2. **Receive.** `P2sh::p2sh_address` of the `wallet` module, on the `Address`
+2. **Receive.** `P2sh::p2sh_address`, on the `Address`
    of `AddressExt::try_new`, gives the address.
    Payments arrive as coins, which `AddressExt::check_coins`
    confirms. Tokens
@@ -76,8 +81,7 @@ A wallet follows this flow:
 ```rust
 use argent_runtime::TxContext;
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{Controller, Spend, TxContextExt};
-use kaa_devkit::wallet::{AccountExt, AddressExt, P2sh};
+use kaa_devkit::{AccountExt, AddressExt, Controller, P2sh, Spend, TxContextExt};
 
 let initial = Account::try_new(controller.id)?;  // `controller` is a `Live<Mine>`, a sigscheme
 // `funding` is any output the wallet can unlock, and `signature_script` unlocks it.
@@ -153,20 +157,42 @@ acceptance by a node: mempool policy and relay are not exercised.
   kaa-testing's open controller, whose script checks nothing. What a
   signature covers is tested with each sigscheme, in its crate.
 
+## Tests
+
+Every controller in these tests is an open controller of
+[kaa-testing](../testing/README.md), which checks nothing.
+
+| Property | Test |
+| --- | --- |
+| An account opens as exactly one output of the account script, naming the expected controller, under the covenant ID consensus derives for it. | `genesis_creates_one_verified_account` |
+| `AccountExt::verify_genesis` refuses every other opening: another controller than the one expected, a second output under the ID, another value than the ID commits to, and the opening of a controller. Ordinary change beside the account is fine. | `genesis_verification_rejects_wrong_state_and_ambiguous_lineages` |
+| kaa-core-account writes a script for any covenant ID. `AccountExt::try_new` refuses a controller of zero, and `AddressExt::try_new` account ID zero. | `the_scripts_take_zero_and_the_wallet_layer_refuses_it` |
+| `P2sh::p2sh_address` spells the address of an account for a network, as the P2SH address of the address script. It depends on the account ID alone: two accounts that name one controller have two addresses, and an account keeps its address when it comes to name another controller. | `the_receive_address_depends_on_the_account_id_alone` |
+| `AddressExt::check_coins` counts only unbound outputs at the account's own address: not a coin of another account, an ordinary coin or the account itself, and not an output with the right script that carries a covenant ID. | `the_library_counts_only_unbound_coins_at_the_accounts_own_script_as_its_own` |
+
+What the devkit refuses in a transaction before anything is signed is
+listed with the account, in its [security
+notes](../core/account/docs/security.md#what-the-library-refuses).
+
 ## Layout
 
 | Path | What it holds |
 | --- | --- |
 | [`src/builder.rs`](src/builder.rs), [`src/apps.rs`](src/apps.rs) | The Argent runtime's builder over the apps a transaction runs, and each controller's app, read once. Private. |
+| [`src/p2sh.rs`](src/p2sh.rs), [`src/word.rs`](src/word.rs) | `P2sh` and `Word`. |
+| [`src/live.rs`](src/live.rs) | `Live`, and the checks of an account's and a controller's live output. |
+| [`src/coin.rs`](src/coin.rs), [`src/policy.rs`](src/policy.rs) | `Coin` and `Policy`. |
+| [`src/account_ext.rs`](src/account_ext.rs), [`src/address_ext.rs`](src/address_ext.rs), [`src/transaction_ext.rs`](src/transaction_ext.rs) | `AccountExt`, `AddressExt` and `TransactionExt`. |
 | [`src/artifact_ext.rs`](src/artifact_ext.rs) | `ArtifactExt`. |
 | [`src/controller.rs`](src/controller.rs) | The `Controller` trait. |
-| [`src/live_ext.rs`](src/live_ext.rs) | `LiveExt`. |
 | [`src/spend.rs`](src/spend.rs) | `Spend`. |
 | [`src/sig_scheme.rs`](src/sig_scheme.rs) | The `SigScheme` trait. |
 | [`src/tx_context_ext.rs`](src/tx_context_ext.rs) | `TxContextExt`. |
 | [`src/error.rs`](src/error.rs), [`src/result.rs`](src/result.rs) | `Error` and `Result`. |
 | [`src/kcc20.rs`](src/kcc20.rs), [`src/kcc20/`](src/kcc20) | KCC-20 tokens held by an account. |
-| [`tests/checks.rs`](tests/checks.rs) | What the devkit refuses before anything is signed: the `wallet` module's checks of an account, and a policy's place in a transaction. A transaction laid out by hand, built over the apps of its actors. |
+| [`tests/opening.rs`](tests/opening.rs) | The opening of an account, and what the wallet layer refuses to write. |
+| [`tests/address.rs`](tests/address.rs) | The address as a wallet holds it, and which coins count as the account's. |
+| [`tests/checks.rs`](tests/checks.rs) | What the devkit refuses before anything is signed: the checks of an account in a transaction, and a policy's place in one. A transaction laid out by hand, built over the apps of its actors. |
 | [`tests/spend.rs`](tests/spend.rs) | A `Spend` with the open controller of kaa-testing as its sigscheme: the three steps of a wallet, what a spend gives no message for, closing an account, a covenant the caller starts, and where token outputs may stand. |
 | [`tests/kcc20.rs`](tests/kcc20.rs) | KCC-20 tokens held and moved by an account. Needs the submodule `upstream/kcc20-reference`. |
 | [`tests/costs.rs`](tests/costs.rs) | What a token transfer adds to a transaction. |

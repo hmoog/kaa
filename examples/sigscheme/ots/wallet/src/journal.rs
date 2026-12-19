@@ -78,7 +78,7 @@ use std::{
 };
 
 use argent_runtime::TxContext;
-use kaa_devkit::{Spend, TxContextExt, wallet::Word};
+use kaa_devkit::{Spend, TxContextExt, Word};
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature, Signer, SigningRequest};
 use kaspa_consensus_core::tx::Transaction;
 

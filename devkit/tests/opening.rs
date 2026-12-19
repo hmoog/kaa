@@ -9,10 +9,7 @@
 
 use argent_runtime::InputSigScript;
 use kaa_core_account::{Account, Address};
-use kaa_devkit::{
-    Controller,
-    wallet::{AccountExt, AddressExt, Coin},
-};
+use kaa_devkit::{AccountExt, AddressExt, Coin, Controller};
 use kaa_testing::{open::*, *};
 use kaspa_consensus_core::{Hash, tx::Transaction};
 

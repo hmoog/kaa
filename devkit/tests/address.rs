@@ -10,7 +10,7 @@ use kaa_core_account::{
     AccountOperation::{ChangeController, Keep},
     Address,
 };
-use kaa_devkit::wallet::{AddressExt, Coin, Error, P2sh};
+use kaa_devkit::{AddressExt, Coin, Error, P2sh};
 use kaa_testing::{open::*, *};
 use kaspa_addresses::{Prefix, Version};
 use kaspa_consensus_core::{
@@ -65,7 +65,7 @@ fn the_receive_address_depends_on_the_account_id_alone() {
     tx.assert_accepted(&entries);
 
     // Zero is no account's ID. The wallet layer gives it no script and no address.
-    assert_eq!(Address::try_new(Hash::default()).unwrap_err(), Error::ZeroAccountId);
+    assert_refused!(Address::try_new(Hash::default()), == Error::ZeroAccountId);
 }
 
 #[test]

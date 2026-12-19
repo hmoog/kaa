@@ -8,7 +8,7 @@
 //! It is a sigscheme: it names no other controller and does not know who names it. An account names
 //! it directly, and then its key signs everything the account does. Or a policy names it, and then
 //! it signs whatever that policy lets it. A [`kaa_devkit::Spend`] takes the policies between
-//! the account and this sigscheme as a path of [`kaa_devkit::wallet::Policy`]s, which the crate of
+//! the account and this sigscheme as a path of [`kaa_devkit::Policy`]s, which the crate of
 //! each makes.
 //!
 //! This crate holds what is public: the script, the format of a signature ([`Signature`]), what
