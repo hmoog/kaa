@@ -3,7 +3,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
 };
 
 use kaa_devkit_argent::{Result, kcc20::Token};
@@ -26,8 +26,8 @@ pub trait TokenTestExt: Sized {
     /// is the program it publishes.
     fn rebuild(out: &Path) -> Self;
 
-    /// The reference token, compiled once. The artifact is held in memory.
-    fn reference() -> &'static Self;
+    /// The reference token, compiled once and shared. The artifact is held in memory.
+    fn reference() -> Arc<Self>;
 
     /// The extension commitment of the reference token's outputs in the tests.
     const EXTENSION: Word = [0; 32];
@@ -55,8 +55,9 @@ impl TokenTestExt for Token {
         .unwrap()
     }
 
-    fn reference() -> &'static Self {
-        static BUILT: OnceLock<Token> = OnceLock::new();
-        BUILT.get_or_init(|| Self::rebuild(tempfile::tempdir().unwrap().path()))
+    fn reference() -> Arc<Self> {
+        static BUILT: OnceLock<Arc<Token>> = OnceLock::new();
+        let built = || Arc::new(Self::rebuild(tempfile::tempdir().unwrap().path()));
+        BUILT.get_or_init(built).clone()
     }
 }

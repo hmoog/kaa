@@ -91,8 +91,8 @@ impl Minter {
     }
 
     /// The reference token's app.
-    fn app() -> &'static str {
-        Token::reference().actor().split("::").next().unwrap()
+    fn app() -> String {
+        Token::reference().actor().split("::").next().unwrap().to_owned()
     }
 
     /// The minter's actor.

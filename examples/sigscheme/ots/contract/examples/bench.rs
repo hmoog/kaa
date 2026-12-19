@@ -435,7 +435,7 @@ fn main() -> Result<()> {
         TOKEN_SOMPI / KAS
     );
     let token = Token::reference();
-    let mut minter = Minter::launch(token, 0x70)?;
+    let mut minter = Minter::launch(&token, 0x70)?;
     for (name, contract) in &token.artifact.sil_abi.contracts {
         if token.actor().ends_with(name.as_str()) {
             println!(
@@ -450,7 +450,7 @@ fn main() -> Result<()> {
     let sender = minter.mint(0x71, 0, held, TOKEN_SOMPI)?;
     let receiver = open(0x72, RESERVE)?;
     let to_account = Held::Id.state(receiver.account.id, 500)?;
-    let (tx, entries) = key_transfer(token, &sender, to_account, 0x73)?;
+    let (tx, entries) = key_transfer(&token, &sender, to_account, 0x73)?;
     println!(
         "{}",
         mass_row(

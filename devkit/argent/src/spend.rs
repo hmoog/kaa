@@ -145,8 +145,8 @@ impl<S: SigScheme> Spend<S> {
     }
 
     /// The apps the spend runs: its sigscheme's, then the program of each token it moves.
-    pub fn apps(&self) -> Result<Vec<&'static Artifact>> {
-        let mut apps = vec![S::app()?];
+    pub fn apps(&self) -> Result<Vec<&Artifact>> {
+        let mut apps: Vec<&Artifact> = vec![S::app()?];
         apps.extend(self.transfers.iter().map(|transfer| &transfer.token.artifact));
         Ok(apps)
     }

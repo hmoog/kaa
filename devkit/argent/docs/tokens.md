@@ -103,7 +103,7 @@ that order.
 
 | To | Use |
 | --- | --- |
-| Say which token a transfer moves | `Transfer::token` |
+| Say which token a transfer moves | `Transfer::token`, an `Arc<Token>`: every transfer of one token shares one program |
 | Learn early what the scripts would refuse | `Transfer::check_all` |
 | Refuse inputs and kept outputs open to borrowing | `Transfer::check_closed_to_borrowing` |
 | Move tokens in a spend | `Spend::transfers` |
