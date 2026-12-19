@@ -84,7 +84,7 @@ those two outputs.
 
 ```rust
 use argent_runtime::TxContext;
-use kaa_devkit::{Controller, SigScheme, Spend, TxContextExt};
+use kaa_devkit::{Spend, prelude::*};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 
 let state = SlhDsa::of_key(&key);

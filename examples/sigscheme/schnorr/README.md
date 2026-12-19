@@ -92,7 +92,7 @@ input before it
 
 ```rust
 use argent_runtime::TxContext;
-use kaa_devkit::{Controller, Spend, TxContextExt};
+use kaa_devkit::{Spend, prelude::*};
 use kaa_examples_sigscheme_schnorr_contract::Schnorr;
 
 let state = Schnorr::of_key(&keypair);

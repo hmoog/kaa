@@ -11,8 +11,9 @@ use std::{collections::BTreeMap, fmt::Display};
 use argent_runtime::{ArtifactValue, EntryCall, InputSigScript, TxContext, args, state};
 use kaa_core_account::{Account, Address};
 use kaa_devkit::{
-    AccountExt, AddressExt, Coin, Controller, Live, P2sh, Spend, TxContextExt, Word,
+    Coin, Live, Spend, Word,
     kcc20::{Token, TokenCoin, TokenOutput, TokenState, Transfer},
+    prelude::*,
 };
 use kaa_examples_sigscheme_ots_contract::{Ots, Signature};
 use kaa_examples_sigscheme_ots_wallet::SigningKey;
