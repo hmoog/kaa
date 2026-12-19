@@ -276,6 +276,15 @@ impl<S: SigScheme> Plan<S> {
         self.assemble(&sign(&self.message()?)?)
     }
 
+    /// [`Plan::assemble_with`], and require what a node's mempool would: the plan's transaction as
+    /// [`Spend::authorize`] builds the spend's own.
+    pub fn authorize(
+        &self,
+        sign: impl FnOnce(&S::Message) -> Result<S::Signature>,
+    ) -> Result<Transaction> {
+        self.assemble_relayable(&sign(&self.message()?)?)
+    }
+
     /// Build the transaction with `signature` in the witness, whatever it was made over
     /// ([`TxContextExt::signature`], [`Spend::assemble`]).
     pub fn assemble(&self, signature: &S::Signature) -> Result<Transaction> {

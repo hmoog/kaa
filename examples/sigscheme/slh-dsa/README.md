@@ -83,7 +83,6 @@ put the signature in, and take the account and the sigscheme as
 those two outputs.
 
 ```rust
-use argent_runtime::TxContext;
 use kaa_devkit::{Spend, prelude::*};
 use kaa_examples_sigscheme_slh_dsa_contract::SlhDsa;
 
@@ -93,11 +92,9 @@ let controller = state.verify_genesis(&opening)?;
 
 // `account` is the opened account that names `controller.id`.
 let spend = Spend::new(&account, &controller, state).coins(coins).outputs(vec![payee]).fee(fee);
-let context = TxContext::new().spend(&spend)?;
-// Every check of the transaction, then 7,856 bytes, the same for the same transaction.
-let signature = SlhDsa::sign(&key, &spend.message(&context)?)?;
-// Runs every input, checks the relay fee floor.
-let tx = spend.assemble_relayable(&context.signature(&spend, &signature)?)?;
+// Every check of the transaction, then 7,856 bytes, the same for the same transaction, and the
+// run of every input with the check of the relay fee floor.
+let tx = spend.authorize(|message| SlhDsa::sign(&key, message))?;
 let (account, controller) = spend.successors(&tx)?;
 ```
 

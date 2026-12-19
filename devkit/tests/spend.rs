@@ -62,10 +62,11 @@ fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
     // Shows: the three steps of a wallet. `spend` lays a spend into a context and leaves the
     // witness of its sigscheme open, `Spend::message` checks that context and gives what the key
     // signs, and `signature` puts the signature in. A context whose witness is open is not
-    // assembled. A spend that pays a fee takes its change: after its own outputs, an output at the
-    // account's address holds what its inputs hold beyond its outputs and the fee. The transaction
-    // is the one in which the caller gives that output. A fee the inputs do not hold is refused,
-    // and a fee that leaves nothing adds no output.
+    // assembled. `Spend::authorize` takes the same steps in one call for a transaction of the spend
+    // alone, and builds nothing when its signer refuses. A spend that pays a fee takes its change:
+    // after its own outputs, an output at the account's address holds what its inputs hold beyond
+    // its outputs and the fee. The transaction is the one in which the caller gives that output. A
+    // fee the inputs do not hold is refused, and a fee that leaves nothing adds no output.
     let scene = scene(0x3e);
     let spend = scene.plan(vec![pay(6 * KAS)]).spend.fee(FEE);
 
@@ -83,6 +84,8 @@ fn a_wallet_lays_a_spend_in_signs_it_and_takes_the_change() {
         Address::try_new(scene.account.id).unwrap().script_public_key()
     );
     assert_eq!(tx.id(), scene.payment().assemble_relayable(&()).unwrap().id());
+    assert_eq!(spend.authorize(|_| Ok(())).unwrap().id(), tx.id());
+    assert_refused!(spend.authorize(|_| Err(Error::Unsigned)), Error::Unsigned);
     // The spend gives its change back as a coin, as it gives its successors.
     let change = Coin::from_output(&tx, AT_CHANGE as u32).unwrap();
     assert_eq!(spend.change(&tx).unwrap(), Some(change));

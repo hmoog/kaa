@@ -14,6 +14,9 @@
 //! 3. [`TxContextExt::signature`] puts the signature into the witness, and [`Spend::assemble`] or
 //!    [`Spend::assemble_relayable`] builds the transaction and runs every input.
 //!
+//! [`Spend::authorize`] takes the three steps for a transaction that holds the spend and nothing
+//! else, with whatever signs handed in.
+//!
 //! The checks refuse a transaction in which a covenant among the inputs is not one the spend
 //! spends: the signature covers the whole transaction.
 //!
@@ -277,6 +280,19 @@ impl<S: SigScheme> Spend<S> {
         let tx = self.assemble(context)?;
         tx.check_relay(&context.entries())?;
         Ok(tx)
+    }
+
+    /// The spend's own transaction, signed and built: the spend laid into an empty context
+    /// ([`TxContextExt::spend`]), what `sign` returns for [`Spend::message`] put into the witness
+    /// ([`TxContextExt::signature`]), and the transaction built as [`Spend::assemble_relayable`]
+    /// builds it. `sign` is the key, or whatever reaches one.
+    pub fn authorize(
+        &self,
+        sign: impl FnOnce(&S::Message) -> Result<S::Signature>,
+    ) -> Result<Transaction> {
+        let context = TxContext::new().spend(self)?;
+        let signature = sign(&self.message(&context)?)?;
+        self.assemble_relayable(&context.signature(self, &signature)?)
     }
 
     /// [`TxContextExt::spend`] of this spend on `context`.
