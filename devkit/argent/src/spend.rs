@@ -171,8 +171,9 @@ impl<S: SigScheme> Spend<S> {
     /// every policy that is asked about a change answers one, no policy is an account, every policy
     /// asks for the controller that stands after it on the path, neither the account nor a policy
     /// that is changed names the account, every coin is at the account's address, the token's own
-    /// rules will accept each transfer, the signing controller's library accepts what it holds
-    /// afterwards ([`crate::Controller::check`]), and the sigscheme has no objection of its own
+    /// rules will accept each transfer, a spend that closes the account keeps no token output for
+    /// it, the signing controller's library accepts what it holds afterwards
+    /// ([`crate::Controller::check`]), and the sigscheme has no objection of its own
     /// ([`SigScheme::check_spend`]). What a policy names, asks and answers is taken as its
     /// [`Policy`] says it.
     pub fn check(&self) -> Result<()> {
@@ -202,6 +203,7 @@ impl<S: SigScheme> Spend<S> {
         self.check_names()?;
         Address::try_new(self.account.id)?.check_coins(&self.coins)?;
         Transfer::check_all(self.account.id, &self.transfers, !self.coins.is_empty())?;
+        self.check_keeps_no_token_when_closing()?;
         self.next_state
             .check(self.sigscheme.id)
             .map_err(|error| Error::NextState(Box::new(error)))?;
@@ -392,6 +394,20 @@ impl<S: SigScheme> Spend<S> {
         for (at, policy) in self.path.iter().enumerate() {
             if policy.changed && policy.names.contains(&self.account.id) {
                 return Err(Error::PolicyNamesAccount(at));
+            }
+        }
+        Ok(())
+    }
+
+    /// A spend that closes the account keeps no token output for it: nothing moves a token output
+    /// that names the account once the account is closed.
+    fn check_keeps_no_token_when_closing(&self) -> Result<()> {
+        if self.account_operation != AccountOperation::Close {
+            return Ok(());
+        }
+        for transfer in &self.transfers {
+            if transfer.keeps_for(self.account.id)? {
+                return Err(Error::TokenKeptForClosed);
             }
         }
         Ok(())

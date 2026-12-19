@@ -88,6 +88,17 @@ impl Transfer {
         Ok(context)
     }
 
+    /// Whether the transfer keeps a token output for `account`: one that `account` holds by its ID
+    /// or at its address.
+    pub fn keeps_for(&self, account: Hash) -> Result<bool> {
+        for output in &self.outputs {
+            if output.state.is_held(account)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// `sum` and `amount` together, refused beyond what a script number holds.
     fn tally(sum: u64, amount: u64) -> Result<u64> {
         let sum = sum.checked_add(amount).filter(|sum| *sum <= i64::MAX as u64);

@@ -70,7 +70,8 @@ A wallet follows this flow:
    that too, and the account's reserve and coins go wherever the outputs
    of the transaction say. Nothing is released at the address of a
    closed account, so the library gives no message for a closing spend
-   with an output there.
+   with an output there, and refuses one that keeps a token output for
+   the account.
 
 ```rust
 use argent_runtime::TxContext;

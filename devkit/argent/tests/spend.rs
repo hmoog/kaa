@@ -168,6 +168,30 @@ fn a_spend_may_close_the_account_for_good() {
     taking.fee = Some(FEE);
     assert_refused!(taking.message(), Error::UnspendableOutput);
 
+    // The same holds for tokens: a token output that names the account, by its ID or at its
+    // address, is moved by nobody once the account is closed. A closing spend that keeps one for
+    // the account is refused, and one that sends every token on is built.
+    let mut minter = Minter::launch(0x1a);
+    let held = minter.mint(0x1b, TokenState::held_by(scene.account.id, 500, Token::EXTENSION));
+    let closing = |kept: TokenState| {
+        let transfer = Transfer {
+            token: Token::reference(),
+            inputs: vec![held.clone()],
+            outputs: [TokenState::key_held(&ALICE, 300), kept].map(TokenOutput::of).to_vec(),
+        };
+        scene
+            .plan(vec![pay(RESERVE + DEPOSIT - TOKEN_FEE - TokenOutput::SOMPI)])
+            .close()
+            .transfers(vec![transfer])
+    };
+    let by_id = TokenState::held_by(scene.account.id, 200, Token::EXTENSION);
+    let at_address = TokenState::held_at(scene.account.id, 200, Token::EXTENSION).unwrap();
+    for kept in [by_id, at_address] {
+        assert_refused!(closing(kept).check(), Error::TokenKeptForClosed);
+    }
+    let sent = closing(TokenState::key_held(&BOB, 200));
+    sent.assemble(&()).unwrap().assert_accepted(&sent.entries());
+
     let named = plan.clone().change_controller(scene.controller.id);
     named.check().unwrap();
     assert_eq!(named.next_account().unwrap(), Some(scene.account.state));
